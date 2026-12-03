@@ -99,6 +99,13 @@
   .ecran p { margin: 0; max-width: 32ch; line-height: 1.5; }
   .ecran .auteur { color: var(--perle); }
   #chapitres { display: flex; flex-direction: column; gap: 8px; width: min(100%, 300px); }
+  #profils, #liste, form { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(100%, 300px); }
+  .ligne { display: flex; gap: 6px; width: 100%; }
+  .ligne button:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  input { width: 100%; box-sizing: border-box; font: 600 1rem Syne, system-ui, sans-serif; color: var(--texte); background: #031225; border: 1px solid var(--cyan); border-radius: 99px; padding: 10px 16px; text-align: center; }
+  #couleurs { display: flex; gap: 10px; }
+  #couleurs button { width: 34px; height: 34px; padding: 0; }
+  #couleurs button[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 2px; }
   #chapitres button:disabled { opacity: .35; cursor: default; }
   [hidden] { display: none !important; }
 </style>
@@ -120,9 +127,18 @@
       <p class="auteur">Un jeu de Malick</p>
       <p id="texte">Tu es aveugle. Ton cri dessine le monde, mais les chasseurs l'entendent. Trouve les 3 perles et descends.</p>
       <p id="aide">Glisse pour nager. Touche l'eau ou le bouton pour crier. Clavier : flèches ou ZQSD, Espace.</p>
+      <div id="profils" hidden>
+        <div id="liste"></div>
+        <form id="creation">
+          <input id="pseudo" maxlength="16" placeholder="Ton pseudo" aria-label="Pseudo" autocomplete="off" required>
+          <div id="couleurs" aria-label="Couleur de ton personnage"></div>
+          <button type="submit">Créer mon profil</button>
+        </form>
+      </div>
       <div id="chapitres"></div>
       <button id="go" hidden>Plonger</button>
       <button id="menu" hidden>Chapitres</button>
+      <button id="changer" hidden>Changer de joueur</button>
     </div>
   </div>
 
@@ -172,8 +188,7 @@ const al = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 let chapitre = 0, niveau = 1, total = 0;
-let debloques = 1; // nombre de chapitres accessibles (sauvegardé)
-try { debloques = Math.max(1, Number(localStorage.getItem('chapitres')) || 1); } catch (e) {}
+let debloques = 1; // chapitres accessibles pour le joueur actif
 let algues = [], geysers = [], vitesse = { x: 0, y: 0 };
 let action = null; // ce que fait le bouton principal
 let moi, rocs, points, perles, chasseurs;
@@ -184,6 +199,97 @@ let doigt = null, ech = 1, ox = 0, oy = 0;
 let son = true, audio;
 const touches = {};
 const neige = Array.from({ length: 140 }, () => ({ x: al(0, 1), y: al(0, H), v: al(3, 12) }));
+
+// ---------- Profils des joueurs (enregistrés sur cet appareil) ----------
+const COULEURS = [
+  { nom: 'Turquoise', rgb: '79,243,255', rotation: 0 },
+  { nom: 'Rose', rgb: '255,120,230', rotation: 120 },
+  { nom: 'Vert', rgb: '110,255,150', rotation: -55 },
+  { nom: 'Or', rgb: '255,210,90', rotation: -145 },
+];
+let profils = [], profil = null, couleurChoisie = 0;
+try {
+  const lu = JSON.parse(localStorage.getItem('echo-profils'));
+  if (Array.isArray(lu)) profils = lu;
+} catch (e) {}
+const maCouleur = () => COULEURS[profil ? profil.couleur : 0] || COULEURS[0];
+
+function sauvegarder() {
+  try { localStorage.setItem('echo-profils', JSON.stringify(profils)); } catch (e) {}
+}
+
+function choisirProfil(p) {
+  profil = p;
+  debloques = p.debloques;
+  chapitre = 0;
+  creerMonde();
+  afficherMenu();
+}
+
+function creerBouton(texte, auClic) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = texte;
+  b.onclick = auClic;
+  return b;
+}
+
+function dessinerCouleurs() {
+  $('couleurs').replaceChildren(...COULEURS.map((c, i) => {
+    const b = creerBouton('', () => { couleurChoisie = i; dessinerCouleurs(); });
+    b.style.background = `rgb(${c.rgb})`;
+    b.setAttribute('aria-label', c.nom);
+    b.setAttribute('aria-pressed', i === couleurChoisie);
+    return b;
+  }));
+}
+
+function afficherProfils() {
+  profil = null;
+  afficherEcran('Écho des Abysses', profils.length ? 'Qui plonge ?' : 'Crée ton profil pour commencer.', '', null);
+  $('profils').hidden = false;
+  $('etat').textContent = 'Joueurs';
+  // Classement : le plus de perles en premier
+  const classement = [...profils].sort((a, b) => b.perles - a.perles);
+  $('liste').replaceChildren(...classement.map((p, i) => {
+    const ligne = document.createElement('div');
+    ligne.className = 'ligne';
+    const jouer = creerBouton(`${i + 1}. ${p.nom} · ${p.perles} perles`, () => choisirProfil(p));
+    jouer.style.color = jouer.style.borderColor = `rgb(${COULEURS[p.couleur].rgb})`;
+    // Suppression en deux appuis, pour éviter les erreurs
+    const effacer = creerBouton('✕', () => {
+      if (effacer.textContent === '✕') { effacer.textContent = 'Sûr ?'; return; }
+      profils.splice(profils.indexOf(p), 1);
+      sauvegarder();
+      afficherProfils();
+    });
+    effacer.setAttribute('aria-label', 'Supprimer le profil ' + p.nom);
+    ligne.append(jouer, effacer);
+    return ligne;
+  }));
+  dessinerCouleurs();
+}
+
+$('creation').onsubmit = e => {
+  e.preventDefault();
+  const nom = $('pseudo').value.trim();
+  if (!nom) return;
+  if (profils.some(p => p.nom.toLowerCase() === nom.toLowerCase())) {
+    $('texte').textContent = 'Ce pseudo existe déjà. Choisis-en un autre.';
+    return;
+  }
+  // Le premier profil récupère la progression d'avant les profils.
+  let acquis = 1;
+  if (!profils.length) {
+    try { acquis = Math.min(5, Math.max(1, Number(localStorage.getItem('chapitres')) || 1)); } catch (err) {}
+  }
+  const p = { nom, couleur: couleurChoisie, debloques: acquis, perles: 0, plongees: 0 };
+  profils.push(p);
+  sauvegarder();
+  $('pseudo').value = '';
+  choisirProfil(p);
+};
+$('changer').onclick = afficherProfils;
 
 // ---------- Son ----------
 // Joue une note qui glisse de f à f2 ; les notes longues ont un écho.
@@ -317,6 +423,7 @@ function reprendre() {
 }
 
 function lancerNiveau() {
+  if (profil) { profil.plongees++; sauvegarder(); }
   creerMonde();
   majBarre();
   message = 3;
@@ -332,12 +439,15 @@ function afficherEcran(titre, texte, bouton, suite) {
   $('go').hidden = !suite;
   $('menu').hidden = !suite;
   $('chapitres').hidden = true;
+  $('profils').hidden = true;
+  $('changer').hidden = true;
   $('aide').hidden = true;
   $('ecran').hidden = false;
 }
 
 function afficherMenu() {
-  afficherEcran('Écho des Abysses', 'Choisis ton chapitre.', '', null);
+  afficherEcran('Écho des Abysses', `Salut ${profil.nom} ! ${profil.perles} perles récoltées en ${profil.plongees} plongées.`, '', null);
+  $('changer').hidden = false;
   $('chapitres').hidden = false;
   $('aide').hidden = false;
   $('etat').textContent = 'Choisis un chapitre';
@@ -372,7 +482,7 @@ function niveauReussi() {
     return;
   }
   debloques = Math.max(debloques, Math.min(chapitre + 2, CHAPITRES.length));
-  try { localStorage.setItem('chapitres', debloques); } catch (e) {}
+  if (profil) { profil.debloques = debloques; sauvegarder(); }
   if (chapitre + 1 < CHAPITRES.length) {
     const suivant = chapitre + 1;
     afficherEcran('Chapitre terminé', `${total} perles remontées. Un nouveau monde s'ouvre.`, 'Chapitre suivant', () => presenterChapitre(suivant));
@@ -543,6 +653,7 @@ function avancerJeu(dt) {
   if (k >= 0) {
     perles.splice(k, 1);
     total++;
+    if (profil) { profil.perles++; sauvegarder(); }
     bip(660, 1320, 0.4, 0.15);
     majBarre();
     if (!perles.length) niveauReussi();
@@ -759,11 +870,13 @@ function dessinerChasseurs() {
 
 function dessinerJoueur() {
   traine.forEach((p, i) => {
-    g.fillStyle = `rgba(79,243,255,${0.25 * (1 - i / 22)})`;
+    g.fillStyle = `rgba(${maCouleur().rgb},${0.25 * (1 - i / 22)})`;
     disque(p.x, p.y, 6 - i * 0.22);
   });
-  halo(moi.x, moi.y, 38 + Math.sin(temps * 3) * 3, '#4ff3ff55');
+  halo(moi.x, moi.y, 38 + Math.sin(temps * 3) * 3, `rgba(${maCouleur().rgb},0.33)`);
+  g.filter = `hue-rotate(${maCouleur().rotation}deg)`;
   sprite('joueur', moi.x, moi.y + Math.sin(temps * 4), 38, 38);
+  g.filter = 'none';
   if (recharge > 0) {
     g.strokeStyle = '#4ff3ffaa';
     g.lineWidth = 1.5;
@@ -809,7 +922,7 @@ function boucle(t) {
   requestAnimationFrame(boucle);
 }
 creerMonde();
-afficherMenu();
+afficherProfils();
 requestAnimationFrame(boucle);
 </script>
 
