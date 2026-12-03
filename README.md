@@ -1,5 +1,3 @@
-# echo-des-abysses
-Jeux 
 # Écho des Abysses
 
 Un jeu de **Malick**.
