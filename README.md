@@ -1,14 +1,68 @@
 # Écho des Abysses
 
+**Tu es aveugle au fond de l'océan. Ton cri dessine le monde… mais les chasseurs l'entendent.**
+
 Un jeu de **Malick**.
 
-Tu es aveugle au fond de l'océan : ton cri dessine le monde, mais les chasseurs l'entendent. Cinq chapitres, quinze niveaux.
+### [Jouer maintenant](https://malickms.github.io/echo-des-abysses/)
 
-## Jouer
-Ouvre `index.html` dans un navigateur.
+![Un écho révèle les rochers du Récif de corail](capture.png)
+
+## But du jeu
+
+Ramasse les **3 perles** de chaque niveau pour descendre plus profond. Chaque cri envoie une onde qui éclaire le décor, puis tout replonge peu à peu dans le noir. Les chasseurs foncent vers l'endroit d'où le cri est parti : crie, puis file ailleurs.
+
+Quand un chasseur approche, tu entends un battement de cœur.
 
 ## Commandes
-- Glisser pour nager, toucher l'eau ou le bouton « Écho » pour crier
-- Clavier : flèches ou ZQSD, Espace
 
-© 2026 Malick
+| Action | Téléphone | Ordinateur |
+|---|---|---|
+| Nager | Glisser le doigt | Flèches, ZQSD ou glisser la souris |
+| Crier | Toucher l'eau ou le bouton « Écho » | Espace, clic dans l'eau ou bouton « Écho » |
+
+## Les 5 chapitres
+
+Chaque chapitre compte 3 niveaux. Terminer un chapitre débloque le suivant.
+
+| # | Monde | Particularité |
+|---|---|---|
+| 1 | Le Récif de corail | Découverte de l'écho |
+| 2 | La Forêt d'algues | Les algues te cachent, mais te ralentissent |
+| 3 | Le Volcan englouti | Des cheminées rougeoient puis crachent le feu |
+| 4 | La Banquise noire | Tu glisses après chaque mouvement |
+| 5 | La Cité perdue | Un courant te pousse d'un côté puis de l'autre |
+
+## Installer l'application
+
+Ouvre le [lien du jeu](https://malickms.github.io/echo-des-abysses/), puis :
+
+- **Android (Chrome)** : menu ⋮ → *Installer l'application* ou *Ajouter à l'écran d'accueil*
+- **iPhone (Safari)** : *Partager* → *Sur l'écran d'accueil*
+
+Après une première ouverture avec internet, le jeu est prévu pour fonctionner hors connexion.
+
+## Technique
+
+HTML, CSS et JavaScript, sans bibliothèque de jeu. Le dessin utilise *Canvas* et les sons sont générés avec *Web Audio*.
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Le jeu complet |
+| `manifest.json` | Les informations de l'application |
+| `sw.js` | Le mode hors connexion |
+| `icone-192.png`, `icone-512.png` | Les icônes |
+| `capture.png` | L'image de ce README |
+
+Pour lancer le jeu sur ton ordinateur, télécharge le dépôt et ouvre `index.html` dans un navigateur.
+
+## Personnaliser
+
+Au début du script, dans `index.html` :
+
+- les **réglages** : `VITESSE_JOUEUR`, `DELAI_ECHO`, `EFFACEMENT`, `CHASSEUR_MAX`…
+- la liste **`CHAPITRES`** : nom, texte, couleurs, forme des rochers et danger de chaque monde
+
+## Créateur
+
+**Malick** · © 2026
