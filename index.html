@@ -71,11 +71,8 @@
 
   /* Écran d'accueil, de pause et de fin */
   .ecran {
-    --monde: min(100cqw, 62.5cqh); /* largeur réelle de la zone de jeu */
     position: absolute;
     inset: 0;
-    width: var(--monde);
-    margin-inline: auto;
     padding: 8px 12px;
     box-sizing: border-box;
     display: flex;
@@ -85,12 +82,12 @@
     gap: 12px;
     overflow-y: auto;
     text-align: center;
-    background: #01040ac8;
+    background: #01040a8c;
   }
   .ecran h1 {
     margin: 0;
     font-weight: 800;
-    font-size: min(3rem, calc(var(--monde) * .095));
+    font-size: min(3.4rem, 8cqw, 9cqh);
     line-height: 1.15;
     text-shadow: 0 0 28px var(--cyan);
   }
@@ -163,7 +160,9 @@ const CHAPITRES = [
 const $ = id => document.getElementById(id);
 const c = $('c');
 const g = c.getContext('2d');
-const W = 400, H = 640, TAU = Math.PI * 2;
+const H = 640, TAU = Math.PI * 2;
+let W = 400; // largeur du monde, adaptée à la forme de l'écran
+let decor = [], poissons = [];
 const al = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -179,7 +178,7 @@ let temps = 0, recharge = 0, message = 0, coeur = 0;
 let doigt = null, ech = 1, ox = 0, oy = 0;
 let son = true, audio;
 const touches = {};
-const neige = Array.from({ length: 70 }, () => ({ x: al(0, W), y: al(0, H), v: al(3, 12) }));
+const neige = Array.from({ length: 140 }, () => ({ x: al(0, 1), y: al(0, H), v: al(3, 12) }));
 
 // ---------- Son ----------
 // Joue une note qui glisse de f à f2 ; les notes longues ont un écho.
@@ -202,6 +201,20 @@ function bip(f, f2, duree, volume, retard = 0) {
 }
 
 // ---------- Création du monde ----------
+function adapterTaille() {
+  const forme = c.clientWidth / c.clientHeight || 0.625;
+  W = Math.round(Math.max(400, Math.min(1400, H * forme)));
+}
+const facteur = () => W / 400; // 1 sur téléphone, plus grand sur écran large
+
+// Décor de fond (sans collision)
+function creerDecor() {
+  decor = [];
+  for (let x = 10; x < W; x += al(28, 62)) decor.push({ x, h: al(35, 150), l: al(14, 34), p: al(0, 9) });
+  poissons = Array.from({ length: Math.round(9 * facteur()) },
+    () => ({ x: al(0, W), y: al(60, H - 170), v: al(8, 26) * (Math.random() < 0.5 ? -1 : 1), t: al(0.6, 1.3) }));
+}
+
 // Cherche un endroit libre, assez loin du joueur.
 function placeLibre(marge, loin) {
   for (let i = 0; i < 500; i++) {
@@ -217,9 +230,9 @@ function placeLibre(marge, loin) {
 function creerRochers() {
   rocs = [];
   const monde = CHAPITRES[chapitre];
-  const nombre = 9 + Math.min(chapitre + niveau, 6);
+  const nombre = Math.round((9 + Math.min(chapitre + niveau, 6)) * facteur() * 0.9);
   // Écart minimal de 34 entre rochers : tout reste accessible.
-  for (let i = 0; i < 600 && rocs.length < nombre; i++) {
+  for (let i = 0; i < 1800 && rocs.length < nombre; i++) {
     const r = { x: al(0, W), y: al(0, H), r: al(18, 48) };
     if (dist(r, moi) > r.r + 60 && rocs.every(o => dist(r, o) > r.r + o.r + 34)) rocs.push(r);
   }
@@ -245,23 +258,25 @@ function creerDangers() {
   algues = [];
   geysers = [];
   if (danger === 'algues') {
-    for (let i = 0; i < 6; i++) algues.push({ ...placeLibre(0, 80), r: al(30, 46), l: 0 });
+    for (let i = 0; i < Math.round(6 * facteur()); i++) algues.push({ ...placeLibre(0, 80), r: al(30, 46), l: 0 });
   }
   if (danger === 'volcan') {
-    for (let i = 0; i < 3 + niveau; i++) geysers.push({ ...placeLibre(24, 130), decalage: al(0, 4.5), l: 0 });
+    for (let i = 0; i < Math.round((3 + niveau) * facteur()); i++) geysers.push({ ...placeLibre(24, 130), decalage: al(0, 4.5), l: 0 });
   }
 }
 
 function creerMonde() {
+  adapterTaille();
   moi = { x: W / 2, y: H - 50 };
   vitesse = { x: 0, y: 0 };
   perles = [];
   geysers = [];
+  creerDecor();
   creerRochers();
   creerDangers();
   for (let i = 0; i < PERLES_PAR_NIVEAU; i++) perles.push(placeLibre(22, 140));
   chasseurs = [];
-  const nombre = Math.min(1 + Math.floor((chapitre + niveau) / 2), 5);
+  const nombre = Math.min(1 + Math.floor((chapitre + niveau) / 2), 5) + Math.round((facteur() - 1) * 0.8);
   for (let i = 0; i < nombre; i++) {
     chasseurs.push({ ...placeLibre(14, 260), a: al(0, TAU), but: null, l: 0, corps: [] });
   }
@@ -402,6 +417,9 @@ c.onpointerup = () => {
 };
 c.onpointercancel = () => { doigt = null; };
 
+// Dans le menu, le monde suit la taille de la fenêtre
+addEventListener('resize', () => { if (!$('chapitres').hidden) creerMonde(); });
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && jeu) {
     afficherEcran('Pause', "L'océan retient son souffle.", 'Reprendre', reprendre);
@@ -461,7 +479,7 @@ function propagerOndes(dt) {
       if (d >= avant && d < o.r) p.l = 1;
     }
   }
-  ondes = ondes.filter(o => o.r < 760);
+  ondes = ondes.filter(o => o.r < Math.hypot(W, H));
   for (const p of [...points, ...algues, ...geysers]) p.l = Math.max(0, p.l - dt * EFFACEMENT);
 }
 
@@ -562,16 +580,86 @@ function dessinerFond() {
   f.addColorStop(1, CHAPITRES[chapitre].bas);
   g.fillStyle = f;
   g.fillRect(0, 0, W, H);
+  dessinerPaysage();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = '#7fb8d033';
   const derive = CHAPITRES[chapitre].danger === 'courant' ? -Math.cos(temps * 0.6) * 75 : 0;
-  for (const p of neige) disque(((p.x + derive) % W + W) % W, (p.y + temps * p.v) % H, derive ? 1.3 : 0.9);
+  for (const p of neige) disque(((p.x * W + derive) % W + W) % W, (p.y + temps * p.v) % H, derive ? 1.3 : 0.9);
+}
+
+function polygone(pts) {
+  g.beginPath();
+  pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.closePath();
+  g.fill();
+}
+
+// Paysage sombre propre à chaque chapitre
+function dessinerPaysage() {
+  const monde = CHAPITRES[chapitre], t = monde.teinte;
+  // Rayons de lumière venus de la surface
+  for (let i = 0; i < 5 * facteur(); i++) {
+    const x = i * 90 + 30 + Math.sin(temps * 0.3 + i) * 25;
+    const d = g.createLinearGradient(0, 0, 0, H * 0.8);
+    d.addColorStop(0, `hsla(${t},80%,75%,0.10)`);
+    d.addColorStop(1, 'transparent');
+    g.fillStyle = d;
+    polygone([[x, 0], [x + 26, 0], [x - 50, H * 0.8], [x - 130, H * 0.8]]);
+  }
+  // Bancs de poissons au loin
+  g.fillStyle = `hsla(${t},60%,65%,0.22)`;
+  for (const f of poissons) {
+    const x = ((f.x + temps * f.v) % W + W) % W, y = f.y + Math.sin(temps + f.x) * 6, s = Math.sign(f.v) * f.t;
+    g.beginPath();
+    g.ellipse(x, y, 9 * f.t, 3.5 * f.t, 0, 0, TAU);
+    g.fill();
+    polygone([[x - 7 * s, y], [x - 15 * s, y - 5 * f.t], [x - 15 * s, y + 5 * f.t]]);
+  }
+  // Relief du fond marin
+  g.lineCap = 'round';
+  for (const e of decor) {
+    const { x, h, l, p } = e, couleur = `hsla(${t},55%,38%,0.38)`;
+    g.fillStyle = g.strokeStyle = couleur;
+    if (chapitre === 0) {            // branches de corail
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(x, H); g.lineTo(x, H - h * 0.8);
+      g.moveTo(x, H - h * 0.3); g.quadraticCurveTo(x - l, H - h * 0.35, x - l, H - h * 0.65);
+      g.moveTo(x, H - h * 0.45); g.quadraticCurveTo(x + l, H - h * 0.5, x + l, H - h * 0.9);
+      g.stroke();
+    } else if (chapitre === 1) {     // grandes algues qui ondulent
+      g.lineWidth = 7;
+      const s = Math.sin(temps + p) * 18;
+      g.beginPath();
+      g.moveTo(x, H);
+      g.bezierCurveTo(x + 25, H - h, x - 25, H - h * 1.7, x + s, H - h * 2.4);
+      g.stroke();
+    } else if (chapitre === 2) {     // cônes volcaniques et braises
+      polygone([[x - l * 1.8, H], [x - 5, H - h], [x + 5, H - h], [x + l * 1.8, H]]);
+      g.fillStyle = 'rgba(255,130,40,0.55)';
+      const m = (temps * 25 + p * 40) % 130;
+      disque(x + Math.sin(m / 15 + p) * 7, H - h - m, 2);
+    } else if (chapitre === 3) {     // pics de glace au sol et au plafond
+      polygone([[x - l, H], [x, H - h], [x + l, H]]);
+      polygone([[x - l * 0.7, 0], [x + p * 2, h * 0.8], [x + l * 0.7, 0]]);
+    } else {                         // colonnes en ruine
+      g.fillRect(x - l / 3, H - h * 1.4, l * 0.66, h * 1.4);
+      g.fillRect(x - l / 2 - 3, H - h * 1.4 - 9, l + 6, 9);
+    }
+  }
+  // Sable
+  g.fillStyle = `hsla(${t},45%,16%,0.9)`;
+  g.beginPath();
+  g.moveTo(0, H);
+  for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, H - 22 - Math.sin(x / 47) * 9);
+  g.lineTo(W, H);
+  g.fill();
 }
 
 function dessinerOndes() {
   const anneaux = [[0, 1, '79,243,255'], [14, 0.4, '120,130,255'], [28, 0.2, '255,120,230']];
   for (const o of ondes) {
-    const a = Math.max(0, 1 - o.r / 760);
+    const a = Math.max(0, 1 - o.r / Math.hypot(W, H));
     for (const [ecart, force, couleur] of anneaux) {
       if (o.r < ecart) continue;
       g.strokeStyle = `rgba(${couleur},${a * force})`;
