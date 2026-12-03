@@ -53,7 +53,7 @@
     font-size: .95rem;
     font-variant-numeric: tabular-nums;
   }
-  .scene { flex: 1; min-height: 0; position: relative; }
+  .scene { flex: 1; min-height: 0; position: relative; container-type: size; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 
   /* Boutons */
@@ -71,8 +71,13 @@
 
   /* Écran d'accueil, de pause et de fin */
   .ecran {
+    --monde: min(100cqw, 62.5cqh); /* largeur réelle de la zone de jeu */
     position: absolute;
     inset: 0;
+    width: var(--monde);
+    margin-inline: auto;
+    padding: 8px 12px;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -85,7 +90,8 @@
   .ecran h1 {
     margin: 0;
     font-weight: 800;
-    font-size: clamp(1.8rem, 9vw, 3rem);
+    font-size: min(3rem, calc(var(--monde) * .095));
+    line-height: 1.15;
     text-shadow: 0 0 28px var(--cyan);
   }
   .ecran p { margin: 0; max-width: 32ch; line-height: 1.5; }
