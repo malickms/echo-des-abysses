@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Malick">
+<title>Écho des Abysses</title>
+<!--
+  ÉCHO DES ABYSSES
+  © 2026 Malick
+
+  Plan du fichier
+    1. Style (couleurs et mise en page)
+    2. Structure de la page
+    3. Script : réglages, chapitres, état, son, monde, écrans, commandes,
+               logique, dessin, démarrage
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&display=swap">
+
+<!-- ===== 1. STYLE ===== -->
+<style>
+  :root {
+    --fond: #01040a;
+    --texte: #cfefff;
+    --cyan: #4ff3ff;
+    --perle: #ffd9fb;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--fond);
+    color: var(--texte);
+    font-family: Syne, system-ui, sans-serif;
+    overflow: hidden;
+  }
+  main {
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-block: 8px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  /* Barre d'état et zone de jeu */
+  .barre {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: .95rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .scene { flex: 1; min-height: 0; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  /* Boutons */
+  button {
+    font: 600 .95rem Syne, system-ui, sans-serif;
+    color: var(--cyan);
+    background: transparent;
+    border: 1px solid var(--cyan);
+    border-radius: 99px;
+    padding: 8px 18px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--perle); outline-offset: 2px; }
+  #cri { align-self: center; padding: 12px 48px; box-shadow: 0 0 22px #4ff3ff55; }
+
+  /* Écran d'accueil, de pause et de fin */
+  .ecran {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 12px;
+    overflow-y: auto;
+    text-align: center;
+    background: #01040ac8;
+  }
+  .ecran h1 {
+    margin: 0;
+    font-weight: 800;
+    font-size: clamp(1.8rem, 9vw, 3rem);
+    text-shadow: 0 0 28px var(--cyan);
+  }
+  .ecran p { margin: 0; max-width: 32ch; line-height: 1.5; }
+  .ecran .auteur { color: var(--perle); }
+  #chapitres { display: flex; flex-direction: column; gap: 8px; width: min(100%, 300px); }
+  #chapitres button:disabled { opacity: .35; cursor: default; }
+  [hidden] { display: none !important; }
+</style>
+
+</head>
+<body>
+
+<!-- ===== 2. STRUCTURE ===== -->
+<main>
+  <div class="barre">
+    <span id="etat">Choisis un chapitre</span>
+    <button id="son" aria-pressed="true">Son activé</button>
+  </div>
+
+  <div class="scene">
+    <canvas id="c" aria-label="Océan"></canvas>
+    <div class="ecran" id="ecran">
+      <h1 id="titre">Écho des Abysses</h1>
+      <p class="auteur">Un jeu de Malick</p>
+      <p id="texte">Tu es aveugle. Ton cri dessine le monde, mais les chasseurs l'entendent. Trouve les 3 perles et descends.</p>
+      <p id="aide">Glisse pour nager. Touche l'eau ou le bouton pour crier. Clavier : flèches ou ZQSD, Espace.</p>
+      <div id="chapitres"></div>
+      <button id="go" hidden>Plonger</button>
+      <button id="menu" hidden>Chapitres</button>
+    </div>
+  </div>
+
+  <button id="cri">Écho</button>
+</main>
+
+<!-- ===== 3. SCRIPT ===== -->
+<script>
+// ---------- Réglages (modifie ces valeurs) ----------
+const VITESSE_JOUEUR   = 105;  // vitesse de nage
+const DELAI_ECHO       = 1.4;  // secondes entre deux cris
+const VITESSE_ONDE     = 270;  // vitesse de l'onde sonore
+const EFFACEMENT       = 0.33; // plus petit = décor visible plus longtemps
+const CHASSEUR_MAX     = 88;   // vitesse maximale d'un chasseur en poursuite
+const PERLES_PAR_NIVEAU = 3;   // pense à adapter les textes de l'accueil
+const PROFONDEURS      = 3;    // nombre de niveaux par chapitre
+
+// ---------- Chapitres (ajoute ou modifie des mondes ici) ----------
+// teinte : couleur du décor (0 à 360) ; cotes : 0 = rond, sinon polygone
+// danger : null, 'algues', 'volcan', 'glace' ou 'courant'
+const CHAPITRES = [
+  { nom: 'Le Récif de corail', danger: null,
+    texte: "Apprends à voir avec ta voix. Les chasseurs viennent là où tu as crié.",
+    haut: '#06283a', bas: '#01040a', teinte: 310, cotes: 0, lobes: 7, bosse: 4 },
+  { nom: "La Forêt d'algues", danger: 'algues',
+    texte: "Cache-toi dans les algues : les chasseurs ne peuvent pas t'y attraper, mais tu nages plus lentement.",
+    haut: '#07301f', bas: '#010a05', teinte: 105, cotes: 0, lobes: 3, bosse: 5 },
+  { nom: 'Le Volcan englouti', danger: 'volcan',
+    texte: "Les cheminées rougeoient avant de cracher le feu. Ne reste pas dessus.",
+    haut: '#2b0b08', bas: '#0a0201', teinte: 8, cotes: 7, lobes: 5, bosse: 2 },
+  { nom: 'La Banquise noire', danger: 'glace',
+    texte: "L'eau glacée t'emporte : tu glisses longtemps après chaque mouvement. Anticipe.",
+    haut: '#12384f', bas: '#030c16', teinte: 188, cotes: 6, lobes: 0, bosse: 0 },
+  { nom: 'La Cité perdue', danger: 'courant',
+    texte: "Dans les ruines, un courant te pousse d'un côté puis de l'autre. Les gardiens attendent.",
+    haut: '#2a2208', bas: '#080602', teinte: 46, cotes: 8, lobes: 0, bosse: 0 },
+];
+
+// ---------- Outils et état du jeu ----------
+const $ = id => document.getElementById(id);
+const c = $('c');
+const g = c.getContext('2d');
+const W = 400, H = 640, TAU = Math.PI * 2;
+const al = (a, b) => a + Math.random() * (b - a);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+let chapitre = 0, niveau = 1, total = 0;
+let debloques = 1; // nombre de chapitres accessibles (sauvegardé)
+try { debloques = Math.max(1, Number(localStorage.getItem('chapitres')) || 1); } catch (e) {}
+let algues = [], geysers = [], vitesse = { x: 0, y: 0 };
+let action = null; // ce que fait le bouton principal
+let moi, rocs, points, perles, chasseurs;
+let ondes = [], traine = [];
+let jeu = false;
+let temps = 0, recharge = 0, message = 0, coeur = 0;
+let doigt = null, ech = 1, ox = 0, oy = 0;
+let son = true, audio;
+const touches = {};
+const neige = Array.from({ length: 70 }, () => ({ x: al(0, W), y: al(0, H), v: al(3, 12) }));
+
+// ---------- Son ----------
+// Joue une note qui glisse de f à f2 ; les notes longues ont un écho.
+function bip(f, f2, duree, volume, retard = 0) {
+  if (!son || !audio) return;
+  const t = audio.currentTime + retard;
+  const repetitions = duree < 0.2 ? 1 : 3;
+  for (let i = 0; i < repetitions; i++) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    const debut = t + i * 0.19;
+    osc.frequency.setValueAtTime(f, debut);
+    osc.frequency.exponentialRampToValueAtTime(f2, debut + duree);
+    gain.gain.setValueAtTime(volume * Math.pow(0.3, i), debut);
+    gain.gain.exponentialRampToValueAtTime(0.0001, debut + duree);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(debut);
+    osc.stop(debut + duree);
+  }
+}
+
+// ---------- Création du monde ----------
+// Cherche un endroit libre, assez loin du joueur.
+function placeLibre(marge, loin) {
+  for (let i = 0; i < 500; i++) {
+    const p = { x: al(25, W - 25), y: al(25, H - 25) };
+    if (dist(p, moi) > loin
+        && rocs.every(r => dist(p, r) > r.r + marge)
+        && perles.every(q => dist(p, q) > 70)
+        && geysers.every(q => dist(p, q) > 55)) return p;
+  }
+  return { x: W / 2, y: 40 };
+}
+
+function creerRochers() {
+  rocs = [];
+  const monde = CHAPITRES[chapitre];
+  const nombre = 9 + Math.min(chapitre + niveau, 6);
+  // Écart minimal de 34 entre rochers : tout reste accessible.
+  for (let i = 0; i < 600 && rocs.length < nombre; i++) {
+    const r = { x: al(0, W), y: al(0, H), r: al(18, 48) };
+    if (dist(r, moi) > r.r + 60 && rocs.every(o => dist(r, o) > r.r + o.r + 34)) rocs.push(r);
+  }
+  // Contour de chaque rocher, en points lumineux.
+  points = [];
+  for (const r of rocs) {
+    const n = r.r * 1.6 | 0, phase = al(0, 9);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU;
+      let k = r.r + Math.sin(a * monde.lobes + phase) * monde.bosse;
+      if (monde.cotes) {
+        const part = TAU / monde.cotes;
+        k *= Math.cos(part / 2) / Math.cos((a % part) - part / 2);
+      }
+      points.push({ x: r.x + Math.cos(a) * k, y: r.y + Math.sin(a) * k, l: 0 });
+    }
+  }
+}
+
+// Éléments propres au monde du chapitre
+function creerDangers() {
+  const danger = CHAPITRES[chapitre].danger;
+  algues = [];
+  geysers = [];
+  if (danger === 'algues') {
+    for (let i = 0; i < 6; i++) algues.push({ ...placeLibre(0, 80), r: al(30, 46), l: 0 });
+  }
+  if (danger === 'volcan') {
+    for (let i = 0; i < 3 + niveau; i++) geysers.push({ ...placeLibre(24, 130), decalage: al(0, 4.5), l: 0 });
+  }
+}
+
+function creerMonde() {
+  moi = { x: W / 2, y: H - 50 };
+  vitesse = { x: 0, y: 0 };
+  perles = [];
+  geysers = [];
+  creerRochers();
+  creerDangers();
+  for (let i = 0; i < PERLES_PAR_NIVEAU; i++) perles.push(placeLibre(22, 140));
+  chasseurs = [];
+  const nombre = Math.min(1 + Math.floor((chapitre + niveau) / 2), 5);
+  for (let i = 0; i < nombre; i++) {
+    chasseurs.push({ ...placeLibre(14, 260), a: al(0, TAU), but: null, l: 0, corps: [] });
+  }
+  ondes = [];
+  traine = [];
+  recharge = 0;
+  doigt = null;
+}
+
+// ---------- Écrans et actions ----------
+function majBarre() {
+  $('etat').textContent = `Ch. ${chapitre + 1} · Prof. ${niveau}/${PROFONDEURS} · Perles ${PERLES_PAR_NIVEAU - perles.length}/${PERLES_PAR_NIVEAU}`;
+}
+
+function crier() {
+  if (!jeu || recharge > 0) return;
+  recharge = DELAI_ECHO;
+  ondes.push({ x: moi.x, y: moi.y, r: 0 });
+  for (const h of chasseurs) h.but = { x: moi.x, y: moi.y };
+  bip(1300, 420, 0.5, 0.16);
+}
+
+function activerSon() {
+  try { audio = audio || new AudioContext(); audio.resume(); } catch (e) {}
+}
+
+function reprendre() {
+  activerSon();
+  jeu = true;
+  doigt = null;
+  $('ecran').hidden = true;
+  document.activeElement.blur();
+}
+
+function lancerNiveau() {
+  creerMonde();
+  majBarre();
+  message = 3;
+  reprendre();
+}
+
+function afficherEcran(titre, texte, bouton, suite) {
+  jeu = false;
+  action = suite;
+  $('titre').textContent = titre;
+  $('texte').textContent = texte;
+  $('go').textContent = bouton;
+  $('go').hidden = !suite;
+  $('menu').hidden = !suite;
+  $('chapitres').hidden = true;
+  $('aide').hidden = true;
+  $('ecran').hidden = false;
+}
+
+function afficherMenu() {
+  afficherEcran('Écho des Abysses', 'Choisis ton chapitre.', '', null);
+  $('chapitres').hidden = false;
+  $('aide').hidden = false;
+  $('etat').textContent = 'Choisis un chapitre';
+  $('chapitres').replaceChildren(...CHAPITRES.map((ch, i) => {
+    const b = document.createElement('button');
+    b.textContent = `${i + 1}. ${ch.nom}${i < debloques ? '' : ' (verrouillé)'}`;
+    b.disabled = i >= debloques;
+    b.onclick = () => presenterChapitre(i);
+    return b;
+  }));
+}
+
+function presenterChapitre(i) {
+  activerSon();
+  chapitre = i;
+  niveau = 1;
+  total = 0;
+  creerMonde();
+  majBarre();
+  afficherEcran(CHAPITRES[i].nom, CHAPITRES[i].texte, 'Plonger', lancerNiveau);
+}
+
+function perdre(titre) {
+  bip(160, 35, 1, 0.3);
+  afficherEcran(titre, `Chapitre ${chapitre + 1}, profondeur ${niveau}. Crie moins, ou fuis aussitôt après.`, 'Réessayer', lancerNiveau);
+}
+
+function niveauReussi() {
+  if (niveau < PROFONDEURS) {
+    niveau++;
+    lancerNiveau();
+    return;
+  }
+  debloques = Math.max(debloques, Math.min(chapitre + 2, CHAPITRES.length));
+  try { localStorage.setItem('chapitres', debloques); } catch (e) {}
+  if (chapitre + 1 < CHAPITRES.length) {
+    const suivant = chapitre + 1;
+    afficherEcran('Chapitre terminé', `${total} perles remontées. Un nouveau monde s'ouvre.`, 'Chapitre suivant', () => presenterChapitre(suivant));
+  } else {
+    afficherEcran('Victoire', "Tu as traversé tous les mondes des abysses.", 'Rejouer le dernier chapitre', () => presenterChapitre(chapitre));
+  }
+}
+
+// ---------- Commandes ----------
+$('go').onclick = () => action && action();
+$('menu').onclick = afficherMenu;
+$('cri').onclick = () => { crier(); $('cri').blur(); };
+$('son').onclick = () => {
+  son = !son;
+  $('son').textContent = son ? 'Son activé' : 'Son coupé';
+  $('son').setAttribute('aria-pressed', son);
+  $('son').blur();
+};
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (!jeu && k === ' ') return; // dans les menus, Espace active le bouton choisi
+  if (k === ' ' || (jeu && k.startsWith('arrow'))) e.preventDefault();
+  touches[k] = true;
+  if (k === ' ' && !e.repeat) crier();
+});
+addEventListener('keyup', e => { touches[e.key.toLowerCase()] = false; });
+
+// Position du doigt ou de la souris dans le monde du jeu
+function position(e) {
+  const b = c.getBoundingClientRect();
+  return { x: (e.clientX - b.left - ox) / ech, y: (e.clientY - b.top - oy) / ech };
+}
+c.onpointerdown = e => {
+  c.setPointerCapture(e.pointerId);
+  const p = position(e);
+  doigt = { ...p, dx: p.x, dy: p.y, t: performance.now(), nage: false };
+};
+c.onpointermove = e => {
+  if (!doigt) return;
+  Object.assign(doigt, position(e));
+  if (Math.hypot(doigt.x - doigt.dx, doigt.y - doigt.dy) > 10) doigt.nage = true;
+};
+c.onpointerup = () => {
+  if (doigt && !doigt.nage && performance.now() - doigt.t < 300) crier();
+  doigt = null;
+};
+c.onpointercancel = () => { doigt = null; };
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && jeu) {
+    afficherEcran('Pause', "L'océan retient son souffle.", 'Reprendre', reprendre);
+  }
+});
+
+// ---------- Logique ----------
+// Repousse un être hors des rochers et le garde dans l'écran.
+function repousser(e, rayon) {
+  for (const o of rocs) {
+    const d = dist(e, o), min = o.r + rayon;
+    if (d < min && d > 0) {
+      e.x = o.x + (e.x - o.x) / d * min;
+      e.y = o.y + (e.y - o.y) / d * min;
+    }
+  }
+  e.x = Math.max(rayon, Math.min(W - rayon, e.x));
+  e.y = Math.max(rayon, Math.min(H - rayon, e.y));
+}
+
+// Le joueur est-il caché dans les algues ?
+const cache = () => algues.some(a => dist(a, moi) < a.r);
+const courant = () => CHAPITRES[chapitre].danger === 'courant' ? Math.sin(temps * 0.6) * 45 : 0;
+// Phase d'une cheminée : 'repos', 'alerte' puis 'feu'
+function phase(v) {
+  const t = (temps + v.decalage) % 4.5;
+  return t < 2.3 ? 'repos' : t < 3.5 ? 'alerte' : 'feu';
+}
+
+function bougerJoueur(dt) {
+  let dx = !!(touches.arrowright || touches.d) - !!(touches.arrowleft || touches.q);
+  let dy = !!(touches.arrowdown || touches.s) - !!(touches.arrowup || touches.z);
+  if (doigt && (doigt.nage || performance.now() - doigt.t >= 300)) {
+    const x = doigt.x - moi.x, y = doigt.y - moi.y;
+    if (Math.hypot(x, y) > 6) { dx = x; dy = y; }
+  }
+  const n = Math.hypot(dx, dy) || 1;
+  const v = VITESSE_JOUEUR * (cache() ? 0.6 : 1);
+  // Sur la glace, la vitesse change lentement : on glisse.
+  const prise = CHAPITRES[chapitre].danger === 'glace' ? Math.min(1, dt * 1.6) : 1;
+  vitesse.x += (dx / n * v - vitesse.x) * prise;
+  vitesse.y += (dy / n * v - vitesse.y) * prise;
+  moi.x += (vitesse.x + courant()) * dt;
+  moi.y += vitesse.y * dt;
+  repousser(moi, 7);
+  traine.unshift({ x: moi.x, y: moi.y });
+  traine.length = Math.min(traine.length, 22);
+}
+
+// Les ondes éclairent ce qu'elles traversent.
+function propagerOndes(dt) {
+  for (const o of ondes) {
+    const avant = o.r;
+    o.r += VITESSE_ONDE * dt;
+    for (const p of [...points, ...chasseurs, ...algues, ...geysers]) {
+      const d = dist(p, o);
+      if (d >= avant && d < o.r) p.l = 1;
+    }
+  }
+  ondes = ondes.filter(o => o.r < 760);
+  for (const p of [...points, ...algues, ...geysers]) p.l = Math.max(0, p.l - dt * EFFACEMENT);
+}
+
+function bougerChasseur(h, dt) {
+  if (h.but) {
+    h.a = Math.atan2(h.but.y - h.y, h.but.x - h.x);
+    if (dist(h, h.but) < 12) h.but = null;
+  } else {
+    h.a += al(-3, 3) * dt;
+  }
+  const v = h.but ? Math.min(CHASSEUR_MAX, 54 + (chapitre * 3 + niveau) * 3) : 26;
+  const avancer = () => {
+    h.x += Math.cos(h.a) * v * dt;
+    h.y += Math.sin(h.a) * v * dt;
+    repousser(h, 10);
+  };
+  const ax = h.x, ay = h.y;
+  avancer();
+  // Bloqué contre un obstacle : il tourne.
+  if (Math.hypot(h.x - ax, h.y - ay) < v * dt * 0.5) {
+    h.a += 1.7;
+    avancer();
+    if (Math.random() < dt) h.but = null;
+  }
+  h.corps.unshift({ x: h.x, y: h.y });
+  h.corps.length = Math.min(h.corps.length, 26);
+  h.l = Math.max(0, h.l - dt * 0.5);
+}
+
+function avancerJeu(dt) {
+  recharge -= dt;
+  message -= dt;
+  bougerJoueur(dt);
+  propagerOndes(dt);
+
+  let proche = Infinity;
+  for (const h of chasseurs) {
+    bougerChasseur(h, dt);
+    const d = dist(h, moi);
+    proche = Math.min(proche, d);
+    if (d < 15 && message <= 1.5 && !cache()) return perdre('Dévoré');
+  }
+
+  if (message <= 1.5 && geysers.some(v => phase(v) === 'feu' && dist(v, moi) < 28)) return perdre('Brûlé');
+
+  // Battement de cœur quand un chasseur approche
+  coeur -= dt;
+  if (proche < 120 && coeur <= 0) {
+    bip(70, 45, 0.15, 0.3);
+    bip(65, 40, 0.15, 0.2, 0.17);
+    coeur = 0.3 + proche / 140;
+  }
+
+  // Ramassage des perles
+  const k = perles.findIndex(p => dist(p, moi) < 18);
+  if (k >= 0) {
+    perles.splice(k, 1);
+    total++;
+    bip(660, 1320, 0.4, 0.15);
+    majBarre();
+    if (!perles.length) niveauReussi();
+  }
+}
+
+// ---------- Dessin ----------
+function disque(x, y, r) {
+  g.beginPath();
+  g.arc(x, y, Math.max(0, r), 0, TAU);
+  g.fill();
+}
+
+function halo(x, y, r, couleur) {
+  const d = g.createRadialGradient(x, y, 0, x, y, r);
+  d.addColorStop(0, couleur);
+  d.addColorStop(1, 'transparent');
+  g.fillStyle = d;
+  disque(x, y, r);
+}
+
+function ajusterCanvas() {
+  const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== (w * d | 0) || c.height !== (h * d | 0)) {
+    c.width = w * d;
+    c.height = h * d;
+  }
+  ech = Math.min(w / W, h / H);
+  ox = (w - W * ech) / 2;
+  oy = (h - H * ech) / 2;
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.translate(ox, oy);
+  g.scale(ech, ech);
+}
+
+function dessinerFond() {
+  const f = g.createLinearGradient(0, 0, 0, H);
+  f.addColorStop(0, CHAPITRES[chapitre].haut);
+  f.addColorStop(1, CHAPITRES[chapitre].bas);
+  g.fillStyle = f;
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = '#7fb8d033';
+  const derive = CHAPITRES[chapitre].danger === 'courant' ? -Math.cos(temps * 0.6) * 75 : 0;
+  for (const p of neige) disque(((p.x + derive) % W + W) % W, (p.y + temps * p.v) % H, derive ? 1.3 : 0.9);
+}
+
+function dessinerOndes() {
+  const anneaux = [[0, 1, '79,243,255'], [14, 0.4, '120,130,255'], [28, 0.2, '255,120,230']];
+  for (const o of ondes) {
+    const a = Math.max(0, 1 - o.r / 760);
+    for (const [ecart, force, couleur] of anneaux) {
+      if (o.r < ecart) continue;
+      g.strokeStyle = `rgba(${couleur},${a * force})`;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(o.x, o.y, o.r - ecart, 0, TAU);
+      g.stroke();
+    }
+  }
+}
+
+function dessinerDecor() {
+  for (const p of points) {
+    if (p.l <= 0) continue;
+    const teinte = CHAPITRES[chapitre].teinte + p.y / H * 40 - 20;
+    g.fillStyle = `hsla(${teinte},100%,65%,${p.l * 0.18})`;
+    disque(p.x, p.y, 7);
+    g.fillStyle = `hsla(${teinte},100%,80%,${p.l})`;
+    disque(p.x, p.y, 1.8);
+  }
+  perles.forEach((p, i) => {
+    const b = 0.5 + 0.5 * Math.sin(temps * 2 + i * 2);
+    halo(p.x, p.y, 14 + b * 12, '#ff8ff066');
+    g.fillStyle = '#ffd9fb';
+    disque(p.x, p.y, 3 + b);
+  });
+}
+
+function dessinerDangers() {
+  g.lineCap = 'round';
+  for (const a of algues) {
+    g.strokeStyle = `rgba(80,255,140,${0.12 + a.l * 0.5})`;
+    g.lineWidth = 3;
+    for (let i = -3; i <= 3; i++) {
+      const x = a.x + i * a.r / 4, bas = a.y + a.r * 0.7;
+      g.beginPath();
+      g.moveTo(x, bas);
+      g.quadraticCurveTo(x + Math.sin(temps * 1.5 + i) * 14, a.y, x + Math.sin(temps * 1.5 + i + 1) * 8, a.y - a.r * 0.75);
+      g.stroke();
+    }
+  }
+  for (const v of geysers) {
+    const p = phase(v);
+    if (p === 'feu') {
+      halo(v.x, v.y, 36, '#ff6a00cc');
+      g.fillStyle = '#ffe08a';
+      for (let i = 0; i < 9; i++) disque(v.x + Math.sin(i * 7 + temps * 9) * 18, v.y + Math.cos(i * 5 + temps * 11) * 18, 3);
+    } else {
+      if (p === 'alerte') halo(v.x, v.y, 22 + Math.sin(temps * 18) * 5, '#ff3c0099');
+      g.fillStyle = `rgba(255,120,40,${0.35 + v.l * 0.6})`;
+      disque(v.x, v.y, 6);
+    }
+  }
+}
+
+function dessinerChasseurs() {
+  for (const h of chasseurs) {
+    const v = Math.max(h.l, 1 - dist(h, moi) / 85);
+    if (v <= 0) continue;
+    h.corps.forEach((p, i) => {
+      const s = Math.sin(temps * 9 - i * 0.5) * i * 0.18;
+      g.fillStyle = `rgba(255,45,90,${v * (1 - i / 28) * 0.55})`;
+      disque(p.x + s, p.y - s, 9 - i * 0.3);
+    });
+    g.fillStyle = `rgba(255,240,160,${v})`;
+    for (const s of [-0.6, 0.6]) disque(h.x + Math.cos(h.a + s) * 7, h.y + Math.sin(h.a + s) * 7, 2);
+  }
+}
+
+function dessinerJoueur() {
+  traine.forEach((p, i) => {
+    g.fillStyle = `rgba(79,243,255,${0.25 * (1 - i / 22)})`;
+    disque(p.x, p.y, 6 - i * 0.22);
+  });
+  halo(moi.x, moi.y, 38 + Math.sin(temps * 3) * 3, '#4ff3ff55');
+  g.fillStyle = '#eaffff';
+  disque(moi.x, moi.y, 5);
+  if (recharge > 0) {
+    g.strokeStyle = '#4ff3ffaa';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(moi.x, moi.y, 13, -TAU / 4, -TAU / 4 + TAU * (1 - recharge / DELAI_ECHO));
+    g.stroke();
+  }
+}
+
+function dessiner() {
+  ajusterCanvas();
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.clip();
+  dessinerFond();
+  dessinerOndes();
+  dessinerDecor();
+  dessinerDangers();
+  dessinerChasseurs();
+  dessinerJoueur();
+  g.globalCompositeOperation = 'source-over';
+  if (jeu && message > 0) {
+    g.fillStyle = `rgba(207,239,255,${Math.min(1, message)})`;
+    g.font = '800 24px Syne, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(`Profondeur ${niveau} sur ${PROFONDEURS}`, W / 2, H / 2);
+  }
+  g.restore();
+  g.strokeStyle = '#4ff3ff33';
+  g.lineWidth = 1;
+  g.strokeRect(0, 0, W, H);
+}
+
+// ---------- Démarrage ----------
+let precedent = 0;
+function boucle(t) {
+  const dt = Math.min(0.04, (t - precedent) / 1000 || 0);
+  precedent = t;
+  temps += dt;
+  if (jeu) avancerJeu(dt);
+  dessiner();
+  requestAnimationFrame(boucle);
+}
+creerMonde();
+afficherMenu();
+requestAnimationFrame(boucle);
+</script>
+
+</body>
+</html>
