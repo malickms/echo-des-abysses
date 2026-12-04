@@ -106,6 +106,12 @@
   #couleurs { display: flex; gap: 10px; }
   #couleurs button { width: 34px; height: 34px; padding: 0; }
   #couleurs button[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 2px; }
+  .outils { display: flex; gap: 6px; flex-shrink: 0; }
+  #parametres { background: #01040af2; z-index: 2; }
+  #parametres label { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(100%, 280px); }
+  #parametres input[type="range"] { width: 130px; padding: 0; border: 0; accent-color: var(--cyan); }
+  #parametres input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--cyan); }
+  select { font: 600 .95rem Syne, system-ui, sans-serif; color: var(--texte); background: #031225; border: 1px solid var(--cyan); border-radius: 99px; padding: 8px 12px; }
   #chapitres button:disabled { opacity: .35; cursor: default; }
   [hidden] { display: none !important; }
 </style>
@@ -117,11 +123,26 @@
 <main>
   <div class="barre">
     <span id="etat">Choisis un chapitre</span>
-    <button id="son" aria-pressed="true">Son activé</button>
+    <span class="outils"><button id="son" aria-pressed="true">Son activé</button><button id="ouvrir" aria-label="Paramètres">⚙</button></span>
   </div>
 
   <div class="scene">
     <canvas id="c" aria-label="Océan"></canvas>
+    <div class="ecran" id="parametres" hidden>
+      <h1>Paramètres</h1>
+      <label>Volume <input type="range" id="volume" min="0" max="100" step="5"></label>
+      <label>Difficulté
+        <select id="difficulte">
+          <option value="facile">Facile</option>
+          <option value="normal">Normal</option>
+          <option value="difficile">Difficile</option>
+        </select>
+      </label>
+      <label>Décor animé <input type="checkbox" id="decorActif"></label>
+      <label>Vibrations <input type="checkbox" id="vibrations"></label>
+      <button id="defaut">Valeurs par défaut</button>
+      <button id="fermer">Retour</button>
+    </div>
     <div class="ecran" id="ecran">
       <h1 id="titre">Écho des Abysses</h1>
       <p class="auteur">Un jeu de Malick</p>
@@ -291,10 +312,62 @@ $('creation').onsubmit = e => {
 };
 $('changer').onclick = afficherProfils;
 
+// ---------- Paramètres (enregistrés sur cet appareil) ----------
+const DEFAUT = { volume: 100, difficulte: 'normal', decorActif: true, vibrations: true };
+// vitesse des chasseurs, effacement du décor révélé, chasseurs en plus ou en moins
+const DIFFICULTES = {
+  facile:    { vitesse: 0.75, effacement: 0.6, chasseurs: -1 },
+  normal:    { vitesse: 1,    effacement: 1,   chasseurs: 0 },
+  difficile: { vitesse: 1.2,  effacement: 1.4, chasseurs: 1 },
+};
+const reglages = { ...DEFAUT };
+try { Object.assign(reglages, JSON.parse(localStorage.getItem('echo-reglages'))); } catch (e) {}
+const niveauDifficulte = () => DIFFICULTES[reglages.difficulte] || DIFFICULTES.normal;
+let partieSuspendue = false;
+
+function vibrer(motif) {
+  if (reglages.vibrations && navigator.vibrate) navigator.vibrate(motif);
+}
+function afficherReglages() {
+  $('volume').value = reglages.volume;
+  $('difficulte').value = reglages.difficulte;
+  $('decorActif').checked = reglages.decorActif;
+  $('vibrations').checked = reglages.vibrations;
+}
+function enregistrerReglages() {
+  try { localStorage.setItem('echo-reglages', JSON.stringify(reglages)); } catch (e) {}
+}
+for (const id of ['volume', 'difficulte', 'decorActif', 'vibrations']) {
+  $(id).onchange = () => {
+    const champ = $(id);
+    reglages[id] = champ.type === 'checkbox' ? champ.checked : id === 'volume' ? Number(champ.value) : champ.value;
+    enregistrerReglages();
+    if (id === 'volume') { activerSon(); bip(660, 880, 0.15, 0.15); }
+    if (id === 'vibrations') vibrer(60);
+  };
+}
+$('ouvrir').onclick = () => {
+  if (jeu) { jeu = false; partieSuspendue = true; }
+  afficherReglages();
+  $('parametres').hidden = false;
+  $('ouvrir').blur();
+};
+$('fermer').onclick = () => {
+  $('parametres').hidden = true;
+  if (partieSuspendue) afficherEcran('Pause', "L'océan retient son souffle.", 'Reprendre', reprendre);
+  partieSuspendue = false;
+};
+$('defaut').onclick = () => {
+  Object.assign(reglages, DEFAUT);
+  enregistrerReglages();
+  afficherReglages();
+};
+
 // ---------- Son ----------
 // Joue une note qui glisse de f à f2 ; les notes longues ont un écho.
 function bip(f, f2, duree, volume, retard = 0) {
-  if (!son || !audio) return;
+  if (!son || !audio || !reglages.volume) return;
+  volume *= reglages.volume / 100;
   const t = audio.currentTime + retard;
   const repetitions = duree < 0.2 ? 1 : 3;
   for (let i = 0; i < repetitions; i++) {
@@ -387,7 +460,7 @@ function creerMonde() {
   creerDangers();
   for (let i = 0; i < PERLES_PAR_NIVEAU; i++) perles.push(placeLibre(22, 140));
   chasseurs = [];
-  const nombre = Math.min(1 + Math.floor((chapitre + niveau) / 2), 5) + Math.round((facteur() - 1) * 0.8);
+  const nombre = Math.max(1, Math.min(1 + Math.floor((chapitre + niveau) / 2), 5) + Math.round((facteur() - 1) * 0.8) + niveauDifficulte().chasseurs);
   for (let i = 0; i < nombre; i++) {
     chasseurs.push({ ...placeLibre(14, 260), a: al(0, TAU), but: null, l: 0, corps: [] });
   }
@@ -472,6 +545,7 @@ function presenterChapitre(i) {
 
 function perdre(titre) {
   bip(160, 35, 1, 0.3);
+  vibrer([120, 60, 200]);
   afficherEcran(titre, `Chapitre ${chapitre + 1}, profondeur ${niveau}. Crie moins, ou fuis aussitôt après.`, 'Réessayer', lancerNiveau);
 }
 
@@ -595,7 +669,7 @@ function propagerOndes(dt) {
     }
   }
   ondes = ondes.filter(o => o.r < Math.hypot(W, H));
-  for (const p of [...points, ...algues, ...geysers]) p.l = Math.max(0, p.l - dt * EFFACEMENT);
+  for (const p of [...points, ...algues, ...geysers]) p.l = Math.max(0, p.l - dt * EFFACEMENT * niveauDifficulte().effacement);
 }
 
 function bougerChasseur(h, dt) {
@@ -605,7 +679,7 @@ function bougerChasseur(h, dt) {
   } else {
     h.a += al(-3, 3) * dt;
   }
-  const v = h.but ? Math.min(CHASSEUR_MAX, 54 + (chapitre * 3 + niveau) * 3) : 26;
+  const v = (h.but ? Math.min(CHASSEUR_MAX, 54 + (chapitre * 3 + niveau) * 3) : 26) * niveauDifficulte().vitesse;
   const avancer = () => {
     h.x += Math.cos(h.a) * v * dt;
     h.y += Math.sin(h.a) * v * dt;
@@ -653,6 +727,7 @@ function avancerJeu(dt) {
   if (k >= 0) {
     perles.splice(k, 1);
     total++;
+    vibrer(30);
     if (profil) { profil.perles++; sauvegarder(); }
     bip(660, 1320, 0.4, 0.15);
     majBarre();
@@ -721,11 +796,11 @@ function dessinerFond() {
   f.addColorStop(1, CHAPITRES[chapitre].bas);
   g.fillStyle = f;
   g.fillRect(0, 0, W, H);
-  dessinerPaysage();
+  if (reglages.decorActif) dessinerPaysage();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = '#7fb8d033';
   const derive = CHAPITRES[chapitre].danger === 'courant' ? -Math.cos(temps * 0.6) * 75 : 0;
-  for (const p of neige) disque(((p.x * W + derive) % W + W) % W, (p.y + temps * p.v) % H, derive ? 1.3 : 0.9);
+  if (reglages.decorActif) for (const p of neige) disque(((p.x * W + derive) % W + W) % W, (p.y + temps * p.v) % H, derive ? 1.3 : 0.9);
 }
 
 function polygone(pts) {
