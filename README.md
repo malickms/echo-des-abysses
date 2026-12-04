@@ -14,6 +14,27 @@ Ramasse les **3 perles** de chaque niveau pour descendre plus profond. Chaque cr
 
 Quand un chasseur approche, tu entends un battement de cœur.
 
+Tutoriel
+
+Un mini tutoriel illustré s'affiche à la première partie de chaque profil (bouton Revoir le tutoriel pour le relancer). Chaque nouveau piège est présenté par une page illustrée.
+
+Profils des joueurs
+Choisis un pseudo (évite ton vrai nom complet) et une couleur
+Chaque profil garde ses chapitres débloqués, ses perles et son nombre de plongées
+Un classement compare les joueurs du même appareil
+Pour supprimer un profil : touche ✕, puis Sûr ?
+
+Aucun mot de passe : les profils sont enregistrés dans le navigateur, sur l'appareil. Ils ne se synchronisent pas entre appareils, et effacer les données du navigateur les supprime.
+
+Paramètres
+
+Touche ⚙ en haut de l'écran (la partie se met en pause) :
+
+Volume des sons
+Difficulté : Facile, Normal ou Difficile (le nombre de chasseurs change au niveau suivant)
+Décor animé : à désactiver sur un appareil lent
+Vibrations : sur les téléphones compatibles
+
 ## Commandes
 
 | Action | Téléphone | Ordinateur |
