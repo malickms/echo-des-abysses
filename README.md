@@ -14,7 +14,7 @@ Ramasse les **3 perles** de chaque niveau pour descendre plus profond. Chaque cr
 
 Quand un chasseur approche, tu entends un battement de cœur.
 
-Tutoriel
+## Tutoriel
 
 Un mini tutoriel illustré s'affiche à la première partie de chaque profil (bouton Revoir le tutoriel pour le relancer). Chaque nouveau piège est présenté par une page illustrée.
 
@@ -26,7 +26,7 @@ Pour supprimer un profil : touche ✕, puis Sûr ?
 
 Aucun mot de passe : les profils sont enregistrés dans le navigateur, sur l'appareil. Ils ne se synchronisent pas entre appareils, et effacer les données du navigateur les supprime.
 
-Paramètres
+## Paramètres
 
 Touche ⚙ en haut de l'écran (la partie se met en pause) :
 
