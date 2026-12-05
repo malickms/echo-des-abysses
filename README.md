@@ -40,13 +40,32 @@ Après les 3 profondeurs, chaque chapitre se termine par un boss. Ramasse les pe
 | Tortue | un bouclier par niveau, un peu lente | après le chapitre 2 |
 | Baleineau | voit le décor plus longtemps | après le chapitre 3 |
 | Pieuvre | ennemis plus lents | après le chapitre 4 |
-| Hippocampe, Étoile de mer, Poisson rayé | équilibrés | dès le début |
+| Hippocampe, Étoile de mer, Poisson rayé | pas de bonus passif | dès le début |
 | Raie | attire les perles révélées | après le chapitre 5 |
 | Crabe | bonus plus longs | après le chapitre 6 |
 | Poisson-globe | deux boucliers, mais lent | après le chapitre 7 |
 | Axolotl | bouclier qui se recharge | après le chapitre 8 |
 
 8 couleurs sont disponibles à la création du profil.
+
+## Les pouvoirs spéciaux
+
+Bouton violet ou touche **E**, avec un temps de recharge.
+
+| Personnage | Pouvoir | Effet |
+|---|---|---|
+| Méduse | Décharge | paralyse les ennemis proches |
+| Poisson-flèche | Ruée | fonce en avant, intouchable |
+| Tortue | Carapace | intouchable 3 secondes |
+| Baleineau | Chant | révèle tout sans attirer les ennemis |
+| Pieuvre | Encre | les ennemis te perdent de vue |
+| Hippocampe | Leurre | les ennemis suivent un double |
+| Étoile de mer | Attraction | attire les perles proches |
+| Poisson rayé | Saut | bondit plus loin |
+| Raie | Raz-de-marée | repousse les ennemis |
+| Crabe | Pince | détruit un ennemi ou un piège proche |
+| Poisson-globe | Givre | gèle les ennemis |
+| Axolotl | Régénération | ajoute un bouclier |
 
 ## Les bonus
 
@@ -87,6 +106,7 @@ Touche le bouton **Paramètres** (roue dentée) en haut de l'écran (la partie s
 |---|---|---|
 | Nager | Glisser le doigt | Flèches, ZQSD ou glisser la souris |
 | Crier | Toucher l'eau ou le bouton « Écho » | Espace, clic dans l'eau ou bouton « Écho » |
+| Pouvoir | Bouton violet | Bouton violet ou touche E |
 | Pause | Bouton « Pause » | Bouton « Pause », touche P ou Échap |
 
 En pause, tu peux reprendre, recommencer le niveau ou revenir aux chapitres. Le menu **Personnages et couleurs** permet de changer de héros et de couleur à tout moment.
