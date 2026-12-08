@@ -35,7 +35,7 @@ Après les 3 profondeurs, chaque chapitre se termine par un boss. Ramasse les pe
 | Poisson-globe | deux boucliers, mais lent | après 7 boss vaincus |
 | Axolotl | bouclier qui se recharge | après 8 boss vaincus |
 
-Chaque héros a son dessin animé et son accessoire (nœud, lunettes, chapeau, couronne, casque audio...). Il prend la couleur choisie parmi 8. Les boss vaincus comptent dans toutes les saisons.
+Chaque héros a un dessin animé semi-réaliste (reflets, textures, queue ou tentacules qui bougent, clignement des yeux). Il prend la couleur choisie parmi 8. Les boss vaincus comptent dans toutes les saisons.
 
 ## Les pouvoirs spéciaux
 
@@ -88,6 +88,27 @@ Touche le bouton **Paramètres** (roue dentée) en haut de l'écran (la partie s
 - **Difficulté** : Facile, Normal ou Difficile (le nombre de chasseurs change au niveau suivant)
 - **Décor animé** : à désactiver sur un appareil lent
 - **Vibrations** : sur les téléphones compatibles
+
+## Administration
+
+Réservée à Malick. Touche **5 fois de suite** la phrase « Un jeu de Malick » sur l'écran d'accueil : à la première fois, tu choisis un code (4 caractères ou plus), ensuite le code te sera demandé.
+
+Le tableau de bord montre :
+
+- le nombre de **joueurs**, les joueurs **actifs sur 24 h**, les perles, les plongées et les défaites
+- le **classement** : perles, plongées, progression dans chaque saison, nombre de connexions, dernière visite
+- les **30 mondes** : plongées, défaites, boss vaincus et nombre de joueurs par monde
+- des actions : supprimer un joueur, tout débloquer, remettre à zéro, exporter en JSON ou CSV, changer le code
+
+### Voir les joueurs de tous les appareils
+
+Sans serveur, chaque navigateur ne connaît que ses propres joueurs : l'administration ne voit donc que ceux de l'appareil où tu l'ouvres. Pour voir tout le monde :
+
+1. Crée un projet gratuit sur [Firebase](https://firebase.google.com), puis une base **Realtime Database**.
+2. Dans l'onglet *Règles*, autorise la lecture et l'écriture du dossier `joueurs`, par exemple `{ "rules": { "joueurs": { ".read": true, ".write": true } } }`.
+3. Dans `index.html`, colle l'adresse de la base dans la constante `SERVEUR` (par exemple `'https://mon-jeu-default-rtdb.firebaseio.com'`).
+
+Attention : avec ces règles, n'importe qui connaissant l'adresse de la base peut lire ou modifier les données, et le code admin protège seulement l'écran, pas la base. Ne stocke aucune information personnelle (les pseudos suffisent) et ne considère pas ce code comme une sécurité forte.
 
 ## Commandes
 
