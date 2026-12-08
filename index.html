@@ -167,6 +167,25 @@
   #liste-persos { grid-template-columns: repeat(4, clamp(46px, 12cqw, 60px)); gap: 6px; }
   #liste-persos button { width: 100%; height: auto; aspect-ratio: 1; padding: 2px; }
   #vestiaire section { padding: 7px; }
+  
+   /* Administration */
+  #admin { display: flex; flex-direction: column; gap: 10px; width: min(100%, 760px); text-align: left; }
+  #admin input { max-width: 260px; align-self: center; }
+  #admin > button { align-self: center; }
+  #admin .cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+  #admin .cartes div { background: #0b2a4acc; border: 1px solid #7fd8ff40; border-radius: 14px; padding: 8px; text-align: center; }
+  #admin .cartes b { display: block; font: 400 1.5rem "Lilita One", "Arial Black", sans-serif; }
+  #admin .cartes small { font-size: .7rem; }
+  #admin .barre-admin { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  #admin .barre-admin button, #admin td button { padding: 5px 10px; font-size: .75rem; }
+  #admin section { background: #031225cc; border: 1px solid #4ff3ff55; border-radius: 14px; padding: 8px; min-width: 0; }
+  #admin h2 { margin: 0 0 6px; font-size: .95rem; }
+  #admin .defile { overflow-x: auto; }
+  #admin table { border-collapse: collapse; width: 100%; font-size: .78rem; }
+  #admin th, #admin td { padding: 4px 7px; border-bottom: 1px solid #4ff3ff22; white-space: nowrap; text-align: left; }
+  #admin td:last-child { white-space: normal; }
+  #admin td button { margin: 2px 2px 2px 0; }
+
 </style>
 
 </head>
@@ -1906,7 +1925,146 @@ function niveauReussi() {
   $('perso').textContent = 'Personnages et couleurs';
   if (profil) { profil.heros = HEROS.indexOf(nouveau); sauvegarder(); }
 }
+// ---------- Administration (réservée à Malick) ----------
+// Pour voir les joueurs de tous les appareils, colle ici l'adresse d'une base Firebase Realtime Database
+// (voir le README), par exemple 'https://mon-jeu-default-rtdb.firebaseio.com'. Vide : seuls les joueurs de cet appareil sont visibles.
+const SERVEUR = '';
+let clicsAdmin = 0, delaiEnvoi = null;
+$('auteur').onclick = () => {
+  if (++clicsAdmin >= 5) { clicsAdmin = 0; demanderCode(); }
+  setTimeout(() => { clicsAdmin = 0; }, 3000);
+};
+const stat = i => { const s = profil.stats || (profil.stats = {}); return s[i] || (s[i] = [0, 0, 0]); };
+function envoyer(p) {
+  if (!SERVEUR || !p) return;
+  clearTimeout(delaiEnvoi);
+  delaiEnvoi = setTimeout(() => fetch(`${SERVEUR}/joueurs/${p.id}.json`, { method: 'PUT', body: JSON.stringify(p) }).catch(() => {}), 4000);
+}
+async function empreinte(texte) {
+  try {
+    const octets = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('echo:' + texte));
+    return [...new Uint8Array(octets)].map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return 'clair:' + texte; }
+}
+const el = (balise, texte, classe) => { const e = document.createElement(balise); if (texte !== undefined) e.textContent = texte; if (classe) e.className = classe; return e; };
 
+function demanderCode() {
+  let code = null;
+  try { code = localStorage.getItem('echo-admin'); } catch (e) {}
+  afficherEcran(code ? 'Administration' : 'Créer ton code', code ? 'Entre ton code admin.' : 'Choisis un code (4 caractères ou plus). Il restera sur cet appareil.', '', null);
+  const champ = el('input'); champ.type = 'password'; champ.placeholder = 'Code'; champ.setAttribute('aria-label', 'Code admin');
+  const valider = creerBouton('Valider', async () => {
+    const v = champ.value.trim();
+    if (v.length < 4) { $('texte').textContent = 'Au moins 4 caractères.'; return; }
+    const h = await empreinte(v);
+    if (!code) { try { localStorage.setItem('echo-admin', h); } catch (e) {} return afficherAdmin(); }
+    if (h === code) afficherAdmin(); else { $('texte').textContent = 'Code incorrect.'; champ.value = ''; }
+  });
+  const retour = creerBouton('Retour', () => profil ? afficherMenu() : afficherProfils());
+  $('admin').replaceChildren(champ, valider, retour);
+  $('admin').hidden = false;
+  champ.onkeydown = e => { if (e.key === 'Enter') valider.click(); };
+  champ.focus();
+}
+
+async function afficherAdmin() {
+  afficherEcran('Administration', 'Chargement...', '', null);
+  $('etat').textContent = 'Admin';
+  $('admin').hidden = false;
+  profils.forEach(migrer);
+  let liste = profils.map(p => ({ ...p, local: true })), source = 'cet appareil';
+  if (SERVEUR) {
+    try {
+      const reponse = await (await fetch(`${SERVEUR}/joueurs.json`)).json();
+      const ligne = new Map(liste.map(p => [p.id, p]));
+      for (const p of Object.values(reponse || {})) if (!ligne.has(p.id) || (p.derniere || 0) > (ligne.get(p.id).derniere || 0)) ligne.set(p.id, { ...p, local: ligne.has(p.id) });
+      liste = [...ligne.values()];
+      source = 'tous les appareils';
+    } catch (e) { source = 'cet appareil (serveur injoignable)'; }
+  }
+  dessinerAdmin(liste, source);
+}
+
+const quand = t => t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+const totalPartie = (p, k) => Object.values(p.stats || {}).reduce((a, s) => a + s[k], 0);
+
+function dessinerAdmin(liste, source) {
+  $('texte').textContent = `Joueurs vus : ${source}.`;
+  const classement = [...liste].sort((a, b) => b.perles - a.perles);
+  const resume = el('div', undefined, 'cartes');
+  const carte = (nombre, nom) => { const c = el('div'); c.append(el('b', nombre), el('small', nom)); return c; };
+  const maintenant = Date.now();
+  resume.append(
+    carte(liste.length, 'joueurs'),
+    carte(liste.filter(p => maintenant - (p.derniere || 0) < 864e5).length, 'actifs (24 h)'),
+    carte(liste.reduce((a, p) => a + p.perles, 0), 'perles'),
+    carte(liste.reduce((a, p) => a + p.plongees, 0), 'plongées'),
+    carte(liste.reduce((a, p) => a + totalPartie(p, 1), 0), 'défaites'));
+
+  // Classement
+  const t1 = el('table');
+  const tete = ['#', 'Joueur', 'Perles', 'Plongées', 'S1', 'S2', 'S3', 'Connexions', 'Dernière visite', ''];
+  t1.append(Object.assign(el('tr'), {}));
+  t1.rows[0].append(...tete.map(x => el('th', x)));
+  classement.forEach((p, i) => {
+    const l = el('tr');
+    const actions = el('td');
+    const supprimer = creerBouton('Supprimer', () => {
+      if (supprimer.textContent === 'Supprimer') { supprimer.textContent = 'Sûr ?'; return; }
+      const k = profils.findIndex(q => q.id === p.id);
+      if (k >= 0) { profils.splice(k, 1); sauvegarder(); }
+      if (SERVEUR) fetch(`${SERVEUR}/joueurs/${p.id}.json`, { method: 'DELETE' }).catch(() => {});
+      afficherAdmin();
+    });
+    actions.append(supprimer);
+    if (p.local) {
+      actions.append(creerBouton('Tout débloquer', () => {
+        const q = profils.find(r => r.id === p.id);
+        q.vaincus = [PAR_SAISON, PAR_SAISON, PAR_SAISON];
+        sauvegarder(); envoyer(q); afficherAdmin();
+      }), creerBouton('Remettre à zéro', () => {
+        const q = profils.find(r => r.id === p.id);
+        Object.assign(q, { vaincus: [0, 0, 0], perles: 0, plongees: 0, stats: {}, pieges: [], heros: 0 });
+        sauvegarder(); envoyer(q); afficherAdmin();
+      }));
+    }
+    l.append(el('td', i + 1), el('td', p.nom + (p.local ? '' : ' (en ligne)')), el('td', p.perles), el('td', p.plongees),
+      ...[0, 1, 2].map(s => el('td', `${(p.vaincus || [0, 0, 0])[s]}/${PAR_SAISON}`)), el('td', p.connexions || 1), el('td', quand(p.derniere)), actions);
+    t1.append(l);
+  });
+  if (!classement.length) t1.append(Object.assign(el('tr'), {}));
+
+  // Mondes
+  const t2 = el('table');
+  t2.append(el('tr'));
+  t2.rows[0].append(...['Saison', 'Monde', 'Plongées', 'Défaites', 'Boss vaincus', 'Joueurs'].map(x => el('th', x)));
+  CHAPITRES.forEach((ch, i) => {
+    const sommes = [0, 0, 0]; let joueurs = 0;
+    for (const p of liste) { const s = (p.stats || {})[i]; if (s) { s.forEach((v, k) => { sommes[k] += v; }); joueurs++; } }
+    const l = el('tr');
+    l.append(el('td', saisonDe(i) + 1), el('td', `${numeroDe(i) + 1}. ${ch.nom}`), el('td', sommes[0]), el('td', sommes[1]), el('td', sommes[2]), el('td', joueurs));
+    t2.append(l);
+  });
+
+  const exporter = creerBouton('Exporter (JSON)', () => {
+    const blob = new Blob([JSON.stringify(liste, null, 2)], { type: 'application/json' });
+    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'echo-joueurs.json'; a.click();
+  });
+  const csv = creerBouton('Exporter (CSV)', () => {
+    const lignes = [['nom', 'perles', 'plongees', 'saison1', 'saison2', 'saison3', 'connexions', 'derniere_visite'],
+      ...classement.map(p => [p.nom, p.perles, p.plongees, ...(p.vaincus || [0, 0, 0]), p.connexions || 1, p.derniere ? new Date(p.derniere).toISOString() : ''])];
+    const texte = lignes.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([texte], { type: 'text/csv' })); a.download = 'echo-joueurs.csv'; a.click();
+  });
+  const copier = creerBouton('Copier (JSON)', () => navigator.clipboard.writeText(JSON.stringify(liste, null, 2)).then(() => { copier.textContent = 'Copié'; }).catch(() => { copier.textContent = 'Copie refusée'; }));
+  const actualiser = creerBouton('Actualiser', afficherAdmin);
+  const code = creerBouton('Changer le code', () => { try { localStorage.removeItem('echo-admin'); } catch (e) {} demanderCode(); });
+  const quitter = creerBouton('Quitter', () => profil ? afficherMenu() : afficherProfils());
+  const barre = el('div', undefined, 'barre-admin');
+  barre.append(actualiser, exporter, csv, copier, code, quitter);
+  const encadre = (titre, tableau) => { const s = el('section'); s.append(el('h2', titre)); const d = el('div', undefined, 'defile'); d.append(tableau); s.append(d); return s; };
+  $('admin').replaceChildren(resume, barre, encadre('Classement des joueurs', t1), encadre('Les 30 mondes', t2));
+}
 // ---------- Pause ----------
 function afficherPause() {
   afficherEcran('Pause', "L'océan retient son souffle.", 'Reprendre', reprendre);
