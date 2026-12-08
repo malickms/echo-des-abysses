@@ -167,8 +167,8 @@
   #liste-persos { grid-template-columns: repeat(4, clamp(46px, 12cqw, 60px)); gap: 6px; }
   #liste-persos button { width: 100%; height: auto; aspect-ratio: 1; padding: 2px; }
   #vestiaire section { padding: 7px; }
-  
-   /* Administration */
+
+  /* Administration */
   #admin { display: flex; flex-direction: column; gap: 10px; width: min(100%, 760px); text-align: left; }
   #admin input { max-width: 260px; align-self: center; }
   #admin > button { align-self: center; }
@@ -235,6 +235,7 @@
         <section><h2>Couleurs</h2><div id="liste-couleurs"></div></section>
       </div>
       <button id="perso" hidden>Personnages</button>
+      <div id="admin" hidden></div>
       <div id="saisons" hidden></div>
       <div id="chapitres"></div>
       <button id="go" hidden>Plonger</button>
@@ -351,11 +352,14 @@ try {
 const maCouleur = () => COULEURS[profil ? profil.couleur : 0] || COULEURS[0];
 
 function sauvegarder() {
+  if (profil) { profil.derniere = Date.now(); envoyer(profil); }
   try { localStorage.setItem('echo-profils', JSON.stringify(profils)); } catch (e) {}
 }
 
 // Anciennes sauvegardes (une seule saison) : la progression est conservée.
 function migrer(p) {
+  if (!p.id) p.id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  if (!p.cree) p.cree = Date.now();
   if (!Array.isArray(p.vaincus)) {
     let n = (p.debloques || 1) - 1;
     if (p.victoire) n = Math.max(n, 5);
@@ -371,6 +375,8 @@ const chapitreOuvert = i => numeroDe(i) <= profil.vaincus[saisonDe(i)];
 function choisirProfil(p) {
   migrer(p);
   profil = p;
+  p.connexions = (p.connexions || 0) + 1;
+  sauvegarder();
   saisonVue = p.saison || 0;
   chapitre = saisonVue * PAR_SAISON;
   niveau = 1;
@@ -680,128 +686,146 @@ function oeil(x, y, r, ferme) {
 const joue = (x, y) => tache(x, y, 5.5, 3.4, '#ff4f8b', 0.65);
 const bouche = (x, y, l = 5) => forme(`M${x - l} ${y}q${l} ${l * 1.7} ${l * 2} 0z`, '#5a1233', 2.2);
 
-// s : phase du mouvement (-1, 0 ou 1) ; f : yeux fermés
+// Dessins semi-réalistes : dégradés, reflets, textures. s : phase du mouvement (-1, 0, 1) ; f : yeux fermés
+const CT = '#0b1733';
+const C = (d, fond, ep = 1.7) => `<path d="${d}" fill="${fond}" stroke="${CT}" stroke-opacity=".85" stroke-width="${ep}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const L = (d, col, ep, o = 1) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${ep}" stroke-opacity="${o}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const MB = (d, col, ep) => L(d, CT, ep + 2.4, 0.85) + L(d, col, ep);
+const BR = (x, y, rx, ry, o = 0.4) => tache(x, y, rx, ry, '#fff', o);
+function OE(x, y, r, f) {
+  if (f) return L(`M${x - r} ${y}q${r} ${r * 0.7} ${r * 2} 0`, CT, 2.2);
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="${CT}"/><circle cx="${x}" cy="${y}" r="${r * 0.82}" fill="url(#i)"/>`
+    + `<ellipse cx="${x + r * 0.05}" cy="${y}" rx="${r * 0.42}" ry="${r * 0.5}" fill="#05060f"/>`
+    + `<circle cx="${x - r * 0.3}" cy="${y - r * 0.32}" r="${r * 0.27}" fill="#fff"/><circle cx="${x + r * 0.28}" cy="${y + r * 0.3}" r="${r * 0.13}" fill="#fff" opacity=".8"/>`;
+}
 const DESSINS = {
   joueur(k, s, f) {
     let o = '';
-    [28, 42, 58, 72].forEach((x, i) => {
-      const v = (i % 2 ? -s : s) * 7;
-      o += membre(`M${x} 56q${v} 12 0 20t${v * 0.6} 18`, i % 2 ? k.clair : k.corps, 5);
-    });
-    return o + forme('M14 54C12 26 28 10 50 10S88 26 86 54q-6 9-12 1-6 9-12 1-6 9-12 1-6 9-12 1-6 9-12-1-6 7-12-3z', k.corps)
-      + tache(34, 24, 11, 7, '#fff', 0.55) + oeil(37, 39, 9, f) + oeil(63, 39, 9, f) + joue(25, 50) + joue(75, 50) + bouche(50, 50, 4)
-      + forme('M70 16 55 6q-4 11 1 19zM70 16l17-6q3 12-3 19z', '#ff4fa3', 2.6) + rond(70, 17, 5, 5, '#ffd1e8', 2.4);
+    [24, 76].forEach((x, i) => { const v = (i ? -s : s) * 4; o += MB(`M${x} 56q${v} 14 0 24t${-v} 14`, k.clair, 1.8); });
+    [40, 50, 60].forEach((x, i) => { const v = (i % 2 ? -s : s) * 6; o += MB(`M${x} 56q${v} 10 0 20t${-v} 16t${v * 0.6} 12`, k.clair, 4.5); });
+    return o + C('M12 54C8 22 30 6 50 6S92 22 88 54Q76 63 63 58Q50 65 37 58Q24 63 12 54z', 'url(#c)')
+      + tache(50, 34, 30, 20, k.clair, 0.28) + L('M50 8V52M33 12Q24 30 23 52M67 12Q76 30 77 52', k.clair, 1.4, 0.5)
+      + [[30, 26], [66, 22], [58, 30], [40, 18]].map(([x, y]) => tache(x, y, 1.8, 1.8, '#fff', 0.7)).join('')
+      + BR(36, 20, 13, 5, 0.55) + OE(38, 40, 6.5, f) + OE(62, 40, 6.5, f);
   },
   fleche(k, s, f) {
-    return forme(`M24 52 4 ${30 + s * 8}q9 22 0 ${44 + s * 2}z`, k.sombre) + forme('M40 33 52 12l16 24z', k.sombre)
-      + forme('M20 52C30 28 66 26 96 52 66 78 30 76 20 52z', k.corps) + tache(54, 63, 24, 7, k.clair, 0.9)
-      + ligne('M30 46h18M28 55h14', '#fff', 3) + forme(`M45 60 33 ${80 - s * 5} 59 68z`, k.sombre, 2.6)
-      + forme(`M52 31q4 22-2 41l10 2q7-21 2-43zM52 70 ${34 + s * 4} 86l15-1 11-12z`, '#ff4d4d', 2.6)
-      + ligne('M60 36 95 49', '#6b4226', 5) + oeil(71, 47, 10, f)
-      + `<circle cx="71" cy="47" r="13.5" fill="#9fe8ff33" stroke="#ffc83d" stroke-width="4"/>` + ligne('M79 62q5 4 10-1', TRAIT, 2.6) + joue(60, 62);
+    return C(`M22 50L3 ${28 + s * 6}Q11 50 3 ${72 + s * 6}z`, 'url(#n)') + C('M38 34Q54 12 72 33z', 'url(#n)')
+      + C('M14 50Q36 26 70 30Q92 36 98 50Q92 64 70 70Q36 74 14 50z', 'url(#c)') + tache(58, 63, 34, 6, 'url(#v)', 0.8)
+      + L('M22 49Q56 40 92 48', '#fff', 2.2, 0.5) + L('M34 44q4 4 0 8M42 42q4 5 0 10M50 41q4 5 0 10M58 41q4 5 0 10', k.sombre, 1.2, 0.4)
+      + C(`M56 58L44 ${74 - s * 4}L67 66z`, 'url(#n)', 1.4) + C('M44 68L36 80 55 70z', 'url(#n)', 1.4)
+      + L('M69 38Q63 50 69 62', CT, 1.6, 0.6) + BR(54, 37, 20, 3.5) + OE(81, 45, 5.8, f) + L('M97 52 91 53', CT, 1.6, 0.7);
   },
   tortue(k, s, f) {
-    const peau = '#b9f27c';
-    return forme(`M26 70 ${12 - s * 4} 88q10 6 22-8zM56 72l${6 + s * 5} 20q12-1 9-18z`, peau)
-      + forme('M14 66l-10 6 13 3z', peau) + forme('M10 68C8 38 24 25 42 25s34 14 32 43q-30 13-64 0z', k.corps)
-      + ligne('M30 31l-8 17 10 17M54 31l8 17-10 17M22 48h40', k.sombre, 3) + forme('M10 68q32 12 64 0l-2 8q-30 11-60 0z', '#ffe6a3', 2.6)
-      + rond(75, 52, 19, 18, peau) + oeil(80, 50, 8, f) + joue(71, 62) + ligne('M80 63q5 3 9-2', TRAIT, 2.6)
-      + forme('M58 37C59 17 90 17 91 37z', '#d9a552') + forme('M52 37q23-7 45 0-22 8-45 0z', '#c08a38', 2.6) + ligne('M61 32q15-4 28 0', '#7a3b1e', 4);
+    return C(`M26 70Q10 ${86 + s * 4} 20 ${92 + s * 3}Q34 84 40 72z`, k.peau) + C('M10 66l-9 6 13 1z', k.peau)
+      + C(`M62 70Q78 ${88 - s * 5} 92 ${84 - s * 4}Q86 72 72 66z`, k.peauSombre)
+      + C('M74 58Q84 44 98 50Q104 60 94 68Q82 70 74 66z', k.peau) + BR(92, 50, 8, 2, 0.35)
+      + C('M10 66C8 36 30 22 50 22S84 36 82 66Q46 76 10 66z', 'url(#c)') + L('M30 34L38 50L30 66M50 24V46M70 34L62 50L70 66M38 50H62', k.sombre, 1.8, 0.7)
+      + L('M14 56Q20 48 30 46M52 28Q60 30 66 36', k.clair, 1.3, 0.5)
+      + C('M12 67Q46 78 80 67Q80 73 74 75Q46 83 18 75Q12 73 12 67z', '#f3e2b0', 1.4)
+      + C(`M58 68Q70 ${90 + s * 4} 86 ${88 + s * 3}Q82 74 70 66z`, k.peau) + BR(36, 33, 15, 5, 0.45) + OE(91, 54, 4.2, f) + L('M101 58 94 60', CT, 1.4, 0.7);
   },
   baleineau(k, s, f) {
-    return ligne(`M46 27q-2-15-16-${11 + s * 3}M46 27q2-17 16-${13 - s * 3}M46 27V${9 - s * 3}`, '#bdf4ff', 4)
-      + forme(`M24 58Q8 52 ${6 + s * 2} ${34 + s * 4}q10 2 13 10 4-10 14-10-1 16-9 24z`, k.corps)
-      + forme('M18 58C20 34 40 26 60 28s36 17 34 36-22 24-42 22S20 76 18 58z', k.corps)
-      + forme('M32 76q28 14 59-6-5 18-37 17-16-2-22-11z', k.clair, 2.6) + ligne('M46 80l1 6M58 82v5M70 80l-1 6', k.sombre, 2)
-      + forme(`M48 68q-4 ${20 + s * 6}-20 ${18 + s * 7} 2-16 12-22z`, k.sombre, 2.8) + oeil(72, 50, 10, f) + joue(61, 66) + ligne('M78 68q7 4 13-4', TRAIT, 2.8)
-      + forme('M60 28l2-17 8 8 7-12 6 13 9-6-4 19q-14-6-28-5z', '#ffd23c', 2.6) + tache(76, 24, 3, 3, '#ff4f8b') + tache(36, 42, 9, 5, '#fff', 0.45);
+    return C(`M26 56Q12 ${50 + s * 8} 6 ${32 + s * 10}Q18 ${38 + s * 8} 24 46Q16 ${62 + s * 8} 8 ${74 + s * 10}Q24 ${70 + s * 6} 32 64z`, 'url(#n)')
+      + C('M20 58C20 32 44 24 66 28S98 44 94 62C90 78 60 84 40 78 22 72 20 58z', 'url(#c)')
+      + `<path d="M28 70Q60 92 93 64Q90 78 60 84Q36 82 28 70z" fill="url(#v)"/>` + L('M44 80l2-7M54 83l1-8M64 82v-8M74 78l-2-7', k.sombre, 1.3, 0.5)
+      + C(`M52 68Q50 ${86 + s * 6} 36 ${88 + s * 7}Q44 74 40 66z`, 'url(#n)', 1.4) + BR(54, 37, 20, 4) + OE(80, 50, 5.4, f) + L('M98 60Q88 67 80 62', CT, 1.6, 0.7);
   },
   pieuvre(k, s, f) {
     let o = '';
-    [[24, 13, -1], [36, 28, -1], [50, 52, 1], [64, 72, 1], [76, 88, 1]].forEach(([x, bx, sens], i) => {
-      const v = (i % 2 ? -s : s) * 5;
-      o += membre(`M${x} 60Q${x} ${80 + v} ${bx} ${84 - v}q${sens * 7} 1 ${sens * 5}-8`, k.corps, 8);
+    [22, 32, 42, 58, 68, 78].forEach((x, i) => {
+      const d = (x - 50) / 3, v = (i % 2 ? -s : s) * 3;
+      o += MB(`M${x} 60Q${x + d} 78 ${x + d * 1.7} ${86 + v}q${d * 0.5} 7 ${-d * 0.4} 8`, k.corps, 6.5)
+        + tache(x + d * 0.7, 74, 1.5, 1.5, k.clair, 0.9) + tache(x + d * 1.1, 80, 1.3, 1.3, k.clair, 0.9);
     });
-    return o + forme('M18 52C16 28 30 20 50 20s34 8 32 32q-1 18-32 18T18 52z', k.corps) + tache(31, 33, 8, 5, '#fff', 0.5)
-      + oeil(37, 46, 9.5, f) + oeil(64, 46, 9.5, f) + joue(24, 58) + joue(77, 58) + bouche(50, 58, 4.5)
-      + `<circle cx="64" cy="46" r="13" fill="none" stroke="#ffd23c" stroke-width="2.8"/>` + ligne('M76 52q8 14 2 24', '#ffd23c', 1.8)
-      + forme('M32 22 30 2q14-4 28 1l-3 20z', '#262042') + forme('M22 22q22-8 44 1-21 9-44-1z', '#262042') + ligne('M32 16q13 3 24 0', '#ff4f6d', 4.5);
+    return o + C('M18 58C12 24 30 6 50 6S88 24 82 58Q64 68 50 66T18 58z', 'url(#c)') + [[60, 24], [70, 36], [30, 30], [54, 14]].map(([x, y]) => tache(x, y, 3, 2, k.sombre, 0.35)).join('')
+      + BR(36, 20, 13, 5, 0.5) + OE(36, 46, 7.4, f) + OE(64, 46, 7.4, f);
   },
   hippocampe(k, s, f) {
-    return forme(`M38 40Q${18 - s * 4} 44 ${22 - s * 4} 62q12 2 20-6z`, k.clair, 2.8)
-      + membre(`M50 50Q70 66 52 80T${38 + s * 5} 86q-4-9 6-9`, k.corps, 12)
-      + forme('M36 46q-4 24 18 28 20-6 14-30-8-12-22-8z', k.corps) + ligne('M48 52q9 3 16 0M48 60q8 3 15 0M50 68q6 2 11 0', k.clair, 3.5)
-      + forme('M32 30C32 10 62 6 68 24l24 6q6 6-2 11l-24-1q-8 12-22 8-14-5-12-18z', k.corps) + oeil(52, 28, 9.5, f) + joue(62, 41)
-      + ligne('M84 38h7', TRAIT, 2.4)
-      + [[31, 18, '#ff7ac8'], [43, 10, '#ffe45c'], [57, 10, '#ffffff']].map(([x, y, c]) => [0, 1, 2, 3, 4].map(i => rond(x + Math.cos(i * 1.256) * 6, y + Math.sin(i * 1.256) * 6, 4.6, 4.6, c, 1.8)).join('') + rond(x, y, 3.6, 3.6, '#ff9d2e', 1.6)).join('');
+    return MB(`M48 66Q72 76 54 90T${38 + s * 4} 90Q30 82 42 83`, k.corps, 9) + C(`M40 52Q28 ${60 + s * 3} 37 72Q47 66 45 52z`, 'url(#n)', 1.2)
+      + C('M38 44Q32 66 52 73Q72 64 63 44Q56 34 46 36z', 'url(#c)') + L('M50 48q9 3 13 0M50 56q9 3 14 0M52 64q7 3 11 0', k.clair, 2.2, 0.85)
+      + C('M34 30C32 12 56 8 64 22L92 30Q98 36 92 40L64 38Q54 48 40 42Q32 38 34 30z', 'url(#c)') + L('M38 14l-6-6M46 10l-3-8M54 10l1-8', k.sombre, 2.4)
+      + L('M70 34 90 35', CT, 1.3, 0.6) + BR(46, 20, 8, 3, 0.5) + OE(52, 25, 5.2, f);
   },
   etoile(k, s, f) {
-    const p = [];
+    const p = [], c = [];
     for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5 + (i % 2 ? 0 : (i % 4 ? 1 : -1) * s * 0.09);
-      const r = i % 2 ? 25 : 47;
+      const a = -Math.PI / 2 + i * Math.PI / 5 + (i % 2 ? 0 : (i % 4 ? 1 : -1) * s * 0.09), r = i % 2 ? 22 : 47;
       p.push(`${(50 + Math.cos(a) * r).toFixed(1)} ${(53 + Math.sin(a) * r).toFixed(1)}`);
+      if (!(i % 2)) c.push([a, r]);
     }
-    return forme('M' + p.join('L') + 'z', k.corps, 4) + [[50, 17], [50, 27], [19, 44], [81, 44], [29, 84], [71, 84]].map(([x, y]) => tache(x, y, 2.8, 2.8, k.clair)).join('')
-      + (f ? ligne('M33 50q7 6 14 0M53 50q7 6 14 0', TRAIT, 3) : '')
-      + forme('M27 42h21q0 17-11 17T27 42zM52 42h21q0 17-10 17T52 42z', f ? '#0000' : '#171a3d', 2.8)
-      + (f ? '' : ligne('M48 44q2-3 4 0M32 46l7-1M57 46l7-1', '#fff', 2.4)) + joue(31, 63) + joue(69, 63) + bouche(50, 63, 7);
+    let o = C('M' + p.join('L') + 'z', 'url(#c)', 1.8);
+    for (const [a] of c) {
+      o += L(`M50 53L${(50 + Math.cos(a) * 42).toFixed(1)} ${(53 + Math.sin(a) * 42).toFixed(1)}`, k.sombre, 1.6, 0.4);
+      for (let j = 1; j < 5; j++) o += tache(50 + Math.cos(a) * j * 9 + Math.sin(a) * 2.2, 53 + Math.sin(a) * j * 9 - Math.cos(a) * 2.2, 1.6, 1.6, k.clair, 0.9) + tache(50 + Math.cos(a) * j * 9 - Math.sin(a) * 2.2, 53 + Math.sin(a) * j * 9 + Math.cos(a) * 2.2, 1.6, 1.6, k.clair, 0.9);
+    }
+    return o + BR(40, 36, 11, 5, 0.35) + OE(42, 54, 5.2, f) + OE(58, 54, 5.2, f);
   },
   raye(k, s, f) {
-    return forme(`M26 54 5 ${30 + s * 7}q10 24 1 ${48 - s}z`, '#ffb02e') + forme('M34 30q16-22 36-3z', '#ffb02e')
-      + rond(55, 55, 35, 29, k.corps) + forme('M38 31q9 24 0 48l10 5q9-29 0-57zM57 26q8 29 0 58l9-2q8-27 0-55z', '#fff', 2)
-      + forme(`M50 66q-4 ${20 + s * 5}-18 ${16 + s * 5} 3-13 9-18z`, '#ffb02e', 2.6) + oeil(75, 48, 11, f) + joue(68, 65) + bouche(84, 64, 4)
-      + forme('M52 29C53 7 84 8 86 31z', '#e8334f') + forme('M82 27q14-1 17 8-12 2-19-3z', '#e8334f', 2.6) + rond(68, 14, 4, 3, '#fff', 2) + tache(41, 45, 4, 9, '#fff', 0.5);
+    const bande = d => `<path d="${d}" fill="#fff" fill-opacity=".88" stroke="${CT}" stroke-opacity=".6" stroke-width="1"/>`;
+    return C(`M26 52L6 ${32 + s * 6}Q14 52 6 ${72 + s * 6}z`, 'url(#n)') + C('M38 24Q56 -2 74 20z', 'url(#n)') + C('M44 80Q54 100 72 82z', 'url(#n)')
+      + C('M22 52C22 24 54 14 76 28 96 40 96 66 76 78 52 90 22 80 22 52z', 'url(#c)') + bande('M42 18Q32 52 42 86L52 83Q44 52 52 16z') + bande('M62 22Q56 52 64 82L72 79Q66 52 72 26z')
+      + tache(52, 72, 22, 6, 'url(#v)', 0.55) + C(`M50 66Q44 ${84 + s * 4} 34 ${86 + s * 3}Q42 76 42 66z`, 'url(#n)', 1.3) + BR(46, 32, 16, 4, 0.45)
+      + L('M70 40Q66 52 70 66', CT, 1.4, 0.5) + OE(80, 46, 5.8, f) + L('M95 56q3 2 0 5', CT, 1.5, 0.7);
   },
   raie(k, s, f) {
-    const h = s * 13;
-    return membre(`M28 58Q10 ${60 - s * 6} 4 ${76 + s * 5}`, k.sombre, 3.5)
-      + forme(`M52 32Q26 28 8 ${22 - h}q10 26 22 36-12 10-22 ${22 + h}Q34 86 52 76q22 4 38-10t0-26Q76 28 52 32z`, k.corps)
-      + tache(52, 62, 20, 8, k.clair, 0.85) + [[31, 44], [40, 39], [28, 67]].map(([x, y]) => tache(x, y, 3, 3, k.clair)).join('')
-      + oeil(58, 50, 8.5, f) + oeil(79, 50, 8.5, f) + joue(52, 63) + bouche(70, 63, 4)
-      + ligne('M48 46C46 12 92 12 90 46', TRAIT, 9) + ligne('M48 46C46 12 92 12 90 46', '#ff4f6d', 4.5) + rond(48, 47, 6, 10, '#ff4f6d', 2.8) + rond(91, 47, 5, 9, '#ff4f6d', 2.8);
+    return MB('M30 56Q12 62 2 78', k.sombre, 2.2)
+      + C(`M52 34Q30 30 8 ${20 - s * 10}Q20 50 12 ${78 + s * 10}Q40 76 52 72Q82 76 96 54Q84 36 52 34z`, 'url(#c)') + tache(58, 62, 26, 8, 'url(#v)', 0.7)
+      + [[36, 44], [44, 40], [32, 60], [24, 52]].map(([x, y]) => tache(x, y, 2.2, 2.2, k.clair, 0.85)).join('')
+      + C('M90 40Q102 36 101 47Q96 50 90 48z', 'url(#n)', 1.2) + C('M90 60Q102 62 101 52Q96 50 90 52z', 'url(#n)', 1.2)
+      + L('M54 58h12M54 63h10', CT, 1.3, 0.5) + BR(56, 40, 22, 3.5, 0.4) + OE(78, 47, 4.8, f);
   },
   crabe(k, s, f) {
-    const pince = (x, sens) => {
-      const y = 34 - s * sens * 4, o = 5 + s * 4;
-      return membre(`M${x + sens * -6} 64Q${x + sens * 8} 56 ${x + sens * 4} ${y + 8}`, k.sombre, 6)
-        + forme(`M${x - 9} ${y + 8}q-9-18 6-26l${6 - o * 0.4} 15 ${o}-17q14 8 7 24-8 12-19 4z`, k.corps);
-    };
     let o = '';
-    for (const sens of [-1, 1]) for (let i = 0; i < 3; i++) o += membre(`M${50 + sens * 22} ${66 + i * 5}q${sens * 16} ${i * 2} ${sens * (18 - i * 3)} ${14 + (i % 2 ? s : -s) * 3}`, k.sombre, 3.5);
-    return o + pince(16, -1) + pince(84, 1) + membre('M39 52l-2-13M61 52l2-13', k.corps, 5) + rond(50, 66, 30, 22, k.corps)
-      + oeil(36, 35, 9, f) + oeil(64, 35, 9, f) + joue(32, 69) + joue(68, 69) + bouche(50, 69, 8)
-      + forme('M27 59q23-20 46 0-23-9-46 0z', '#e8334f', 2.6) + forme('M71 57l15-2-7 7 7 7-15-6z', '#e8334f', 2.4) + [38, 50, 62].map(x => tache(x, 52, 2.2, 2.2, '#fff')).join('');
+    for (const sens of [-1, 1]) {
+      for (let i = 0; i < 3; i++) o += MB(`M${50 + sens * 22} ${68 + i * 5}q${sens * 14} ${i * 2 - 4} ${sens * (20 - i * 3)} ${14 + (i % 2 ? s : -s) * 3}`, k.sombre, 3);
+      const x = 50 + sens * 38, y = 34 - s * sens * 3;
+      o += MB(`M${50 + sens * 26} 62Q${x} 54 ${x} ${y + 8}`, k.corps, 6)
+        + C(`M${x - 11} ${y + 10}Q${x - 16} ${y - 8} ${x - 3} ${y - 14}Q${x + 2} ${y - 2} ${x} ${y + 4}Q${x + 6} ${y - 8} ${x + 12} ${y - 10}Q${x + 17} ${y + 6} ${x + 8} ${y + 14}Q${x} ${y + 18} ${x - 11} ${y + 10}z`, 'url(#c)', 1.6);
+    }
+    return o + MB('M40 52l-2-12M60 52l2-12', k.corps, 4) + C('M18 66C16 46 32 38 50 38S84 46 82 66C80 84 62 90 50 90S20 84 18 66z', 'url(#c)')
+      + [[34, 58], [50, 52], [66, 58], [42, 70], [58, 70]].map(([x, y]) => tache(x, y, 2.4, 2, k.clair, 0.6)).join('') + L('M42 78q8 4 16 0', CT, 1.6, 0.6)
+      + BR(38, 48, 14, 4, 0.45) + OE(38, 38, 5.6, f) + OE(62, 38, 5.6, f);
   },
   globe(k, s, f) {
     let o = '';
-    for (let i = 0; i < 14; i++) {
-      const a = i / 14 * Math.PI * 2, r = 43 + (i % 2 ? s : -s) * 2;
-      const pt = (d, e) => `${(50 + Math.cos(a + d) * e).toFixed(1)} ${(56 + Math.sin(a + d) * e).toFixed(1)}`;
-      o += forme(`M${pt(-0.17, 30)}L${pt(0, r)}L${pt(0.17, 30)}z`, k.sombre, 2.6);
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * Math.PI * 2, r = 46 + (i % 2 ? s : -s) * 1.5;
+      const pt = (d, e) => `${(52 + Math.cos(a + d) * e).toFixed(1)} ${(55 + Math.sin(a + d) * e).toFixed(1)}`;
+      o += C(`M${pt(-0.14, 33)}L${pt(0, r)}L${pt(0.14, 33)}z`, k.sombre, 1.2);
     }
-    return o + rond(50, 56, 33, 32, k.corps) + tache(50, 74, 23, 12, '#fff6df', 0.95)
-      + forme(`M19 58q-17 ${-2 + s * 6}-15 ${12 + s * 6} 10 2 19-5zM81 58q17 ${-2 - s * 6} 15 ${12 - s * 6}-10 2-19-5z`, '#ffb02e', 2.6)
-      + oeil(37, 50, 10.5, f) + oeil(64, 50, 10.5, f) + joue(25, 64) + joue(76, 64) + rond(50, 68, 6, 5 + s, '#ff7a8a', 2.8) + tache(50, 68, 2.4, 2, '#5a1233')
-      + forme('M24 38C24 4 76 4 76 38z', '#33c9a0') + forme('M21 32q29-10 58 0l-1 10q-28-9-56 0z', '#fff', 2.8) + rond(50, 10, 8, 8, '#fff', 2.8);
+    return C(`M22 56L5 ${44 + s * 6}Q11 56 5 ${68 + s * 6}z`, 'url(#n)') + o
+      + C('M16 56C16 30 34 20 52 20S88 30 88 56 70 90 52 90 16 82 16 56z', 'url(#c)') + tache(54, 76, 26, 11, 'url(#v)', 0.95)
+      + [[34, 34], [46, 28], [60, 30], [28, 48], [70, 36]].map(([x, y]) => tache(x, y, 2.2, 2.2, k.sombre, 0.4)).join('')
+      + C(`M50 60q-8 ${10 + s * 4} -2 ${14 + s * 4}q12 -4 12 -14z`, 'url(#n)', 1.2) + BR(42, 34, 16, 6, 0.45) + OE(72, 46, 8, f)
+      + `<ellipse cx="89" cy="60" rx="3.6" ry="3" fill="#7a2036" stroke="${CT}" stroke-width="1.4"/>`;
   },
   axolotl(k, s, f) {
-    const branchie = (x, y, dx, dy) => membre(`M${x} ${y}q${dx * 0.6} ${dy * 0.3 + s * 2} ${dx} ${dy + s * 4}`, '#ff6fb0', 5) + tache(x + dx, y + dy + s * 4, 4.5, 4.5, '#ff9fd0');
-    return forme(`M34 66Q10 ${66 + s * 8} 3 ${48 + s * 10}q-2 26 33 34z`, k.sombre)
-      + membre(`M42 76l${-6 + s * 5} 15M62 76l${4 - s * 5} 15`, k.corps, 7) + forme('M24 70q4-18 28-14t20 16q-12 14-30 10T24 70z', k.corps) + tache(47, 75, 15, 6, k.clair)
-      + branchie(40, 36, -19, -13) + branchie(37, 48, -23, 0) + branchie(40, 59, -18, 12) + branchie(82, 34, 13, -15) + branchie(86, 48, 11, 2)
-      + rond(62, 47, 27, 23, k.corps) + tache(52, 33, 8, 4, '#fff', 0.5) + oeil(53, 46, 8.5, f) + oeil(76, 46, 8.5, f) + joue(47, 59) + joue(82, 59) + bouche(65, 57, 6)
-      + forme('M49 27 47 8l9 8 8-12 8 12 10-8-3 20q-15-6-30-1z', '#ffd23c', 2.6) + tache(64, 20, 3, 3, '#4fd6ff');
+    let g = '';
+    [[0, 36], [1, 44], [2, 52]].forEach(([i, y]) => {
+      g += MB(`M66 ${y}q-10 ${-3 + s * 2} ${-20 - i * 2} ${-8 + i * 6 + s * 3}`, '#ff7fb8', 3.4) + tache(66 - 20 - i * 2, y - 8 + i * 6 + s * 3, 3, 3, '#ffb3d6');
+    });
+    return C(`M42 62Q20 ${66 + s * 6} 3 ${54 + s * 8}Q22 88 46 78z`, 'url(#n)') + MB(`M48 76l${-4 + s * 3} 12M66 76l${3 - s * 3} 12`, k.corps, 6) + g
+      + C('M30 66Q34 52 62 52T94 62Q88 82 62 82T30 66z', 'url(#c)') + tache(62, 76, 22, 5, 'url(#v)', 0.8)
+      + C('M60 44C60 28 90 26 98 42Q104 58 92 66Q72 70 62 62Q58 54 60 44z', 'url(#c)')
+      + L('M97 55Q90 60 83 55', CT, 1.5, 0.7) + [[70, 38], [76, 34], [82, 38]].map(([x, y]) => tache(x, y, 1.8, 1.8, k.sombre, 0.35)).join('') + BR(72, 36, 11, 3, 0.45) + OE(85, 45, 4.8, f);
   },
 };
 
 function svgHeros(nom, couleur, image) {
   const rgb = COULEURS[couleur].rgb;
-  const k = { corps: melange(rgb, [255, 255, 255], 0.04), clair: melange(rgb, [255, 255, 255], 0.65), sombre: melange(rgb, [40, 20, 110], 0.42) };
+  const k = {
+    corps: melange(rgb, [255, 255, 255], 0.02), clair: melange(rgb, [255, 255, 255], 0.62), sombre: melange(rgb, [30, 20, 100], 0.45),
+    peau: melange(rgb, [120, 205, 105], 0.7), peauSombre: melange(rgb, [60, 130, 70], 0.7),
+  };
+  const defs = `<defs><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${melange(rgb, [20, 10, 80], 0.2)}"/><stop offset=".55" stop-color="${k.corps}"/><stop offset="1" stop-color="${k.clair}"/></linearGradient>`
+    + `<linearGradient id="n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${k.sombre}"/><stop offset="1" stop-color="${k.corps}"/></linearGradient>`
+    + `<linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k.clair}"/><stop offset="1" stop-color="#fff"/></linearGradient>`
+    + `<radialGradient id="i"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d98a1c"/></radialGradient></defs>`;
   const s = [0, 1, 0, -1, 0][image];
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="-4 -4 108 108">${DESSINS[nom](k, s, image === 4)}</svg>`);
+    `<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="-4 -4 108 108">${defs}<defs><filter id="r" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feSpecularLighting in="b" surfaceScale="6" specularConstant="0.9" specularExponent="28" lighting-color="#fff" result="s"><fePointLight x="22" y="-10" z="80"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k1="0" k2="1" k3="0.6" k4="0" result="f"/><feDropShadow in="f" dx="0" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity=".45"/></filter></defs><g filter="url(#r)">${DESSINS[nom](k, s, image === 4)}</g></svg>`);
 }
+
 // Chaque image animée est dessinée une seule fois puis gardée en mémoire.
 const cacheHeros = {};
 function imageHeros(nom, couleur, image) {
@@ -833,7 +857,7 @@ function peindreHeros(h, x, y, taille, angle = 0, miroir = false) {
   g.drawImage(toile, -taille / 2, -taille / 2, taille, taille);
   g.restore();
 }
-const tailleHeros = h => Math.max(h.l, h.h) * 1.42;
+const tailleHeros = h => Math.max(h.l, h.h) * 1.7;
 
 function dessinerHeros(x, y, echelle = 1, gauche = false) {
   const h = heroActif();
@@ -1364,6 +1388,7 @@ function gererBonus(dt) {
     if (type === 'bouclier') bouclier = Math.min(bouclier + 1, 2);
     else effets[type] = BONUS[type].duree * (hero.chance || 1);
     annonce = { texte: BONUS[type].nom + ' !', t: 1.8 };
+    jaillir(moi.x, moi.y, BONUS[type].couleur, 20);
     bip(520, 1560, 0.35, 0.18);
     vibrer(40);
   }
@@ -1390,7 +1415,21 @@ function symboleBonus(type, x, y) {
   else { for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(x - Math.cos(a) * 8, y - Math.sin(a) * 8); g.lineTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8); } g.stroke(); }
 }
 
+// Étincelles quand on ramasse une perle ou un bonus
+let etincelles = [];
+function jaillir(x, y, couleur, n) {
+  for (let i = 0; i < n; i++) { const a = al(0, TAU), v = al(40, 150); etincelles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t0: temps, r: al(1.5, 3.6), couleur }); }
+}
+function dessinerEtincelles() {
+  etincelles = etincelles.filter(e => temps - e.t0 < 0.8);
+  for (const e of etincelles) {
+    const age = temps - e.t0, k = 1 - age / 0.8, d = 1 - Math.exp(-age * 4);
+    halo(e.x + e.vx * d * 0.35, e.y + e.vy * d * 0.35 + age * 18, e.r * 4 * k + 2, `rgba(${e.couleur},${k * 0.8})`);
+  }
+}
+
 function dessinerBonus() {
+  dessinerEtincelles();
   g.save();
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 0.85;
@@ -1794,7 +1833,7 @@ function reprendre() {
 }
 
 function lancerNiveau() {
-  if (profil) { profil.plongees++; sauvegarder(); }
+  if (profil) { profil.plongees++; stat(chapitre)[0]++; sauvegarder(); }
   creerMonde();
   majBarre();
   message = 3;
@@ -1816,6 +1855,7 @@ function afficherEcran(titre, texte, bouton, suite) {
   $('perso').hidden = true;
   $('chapitres').hidden = true;
   $('saisons').hidden = true;
+  $('admin').hidden = true;
   $('vestiaire').hidden = true;
   $('vignette').className = '';
   $('recommencer').hidden = true;
@@ -1889,6 +1929,7 @@ function presenterChapitre(i) {
 }
 
 function perdre(titre) {
+  if (profil) { stat(chapitre)[1]++; sauvegarder(); }
   bip(160, 35, 1, 0.3);
   vibrer([120, 60, 200]);
   afficherEcran(titre, `Saison ${saisonDe(chapitre) + 1}, chapitre ${numeroDe(chapitre) + 1}, ${estNiveauBoss() ? 'face au boss' : 'profondeur ' + niveau}. ${titre === 'Brûlé' ? 'Quand ça clignote, éloigne-toi.' : estNiveauBoss() ? BOSS[chapitre].astuce : { Explosion: "Éloigne-toi des mines qui clignotent.", Électrocuté: 'Attends que l\'éclair s\'éteigne.', Piqué: 'Les oursins vont tout droit : contourne-les.', Urtiqué: 'Les méduses montent : passe à côté.', Éboulement: 'Quitte le cercle avant l\'impact.' }[titre] || 'Crie moins, ou fuis aussitôt après.'}`, 'Réessayer', lancerNiveau);
@@ -1908,6 +1949,7 @@ function niveauReussi() {
   const avant = HEROS.map((h, i) => accessible(i));
   const saison = saisonDe(chapitre), n = numeroDe(chapitre);
   if (profil) {
+    stat(chapitre)[2]++;
     profil.vaincus[saison] = Math.max(profil.vaincus[saison], n + 1);
     sauvegarder();
   }
@@ -1925,6 +1967,7 @@ function niveauReussi() {
   $('perso').textContent = 'Personnages et couleurs';
   if (profil) { profil.heros = HEROS.indexOf(nouveau); sauvegarder(); }
 }
+
 // ---------- Administration (réservée à Malick) ----------
 // Pour voir les joueurs de tous les appareils, colle ici l'adresse d'une base Firebase Realtime Database
 // (voir le README), par exemple 'https://mon-jeu-default-rtdb.firebaseio.com'. Vide : seuls les joueurs de cet appareil sont visibles.
@@ -2065,6 +2108,7 @@ function dessinerAdmin(liste, source) {
   const encadre = (titre, tableau) => { const s = el('section'); s.append(el('h2', titre)); const d = el('div', undefined, 'defile'); d.append(tableau); s.append(d); return s; };
   $('admin').replaceChildren(resume, barre, encadre('Classement des joueurs', t1), encadre('Les 30 mondes', t2));
 }
+
 // ---------- Pause ----------
 function afficherPause() {
   afficherEcran('Pause', "L'océan retient son souffle.", 'Reprendre', reprendre);
@@ -2260,6 +2304,7 @@ function avancerJeu(dt) {
   // Ramassage des perles
   const k = perles.findIndex(p => dist(p, moi) < 18);
   if (k >= 0) {
+    jaillir(perles[k].x, perles[k].y, '255,170,245', 26);
     perles.splice(k, 1);
     total++;
     blesserBoss();
