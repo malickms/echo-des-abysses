@@ -282,6 +282,20 @@
   #admin td:last-child { white-space: normal; }
   #admin td button { margin: 2px 2px 2px 0; }
 
+  #admin { background: #06204ee6; border-radius: 18px; padding: 10px; box-sizing: border-box; }
+  #admin textarea { width: 100%; box-sizing: border-box; font: 600 .9rem Quicksand, system-ui, sans-serif; color: var(--texte); background: #031225; border: 1px solid var(--cyan); border-radius: 14px; padding: 8px; }
+  #admin label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #admin label > span { flex-shrink: 0; font-size: .8rem; }
+  #admin label > input:not([type]), #admin label > select, #admin label > textarea { max-width: 62%; }
+  #admin .cases { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  #admin .cases label { gap: 4px; }
+  #admin .cases input { width: 20px; height: 20px; }
+  #admin .mondes-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+  #admin .mondes-liste button { font-size: .78rem; padding: 7px 10px; text-align: left; }
+  #admin .apercu { width: min(100%, 240px); align-self: center; border-radius: 14px; border: 2px solid #9fe9ffaa; }
+  #admin input[type="color"] { width: 54px; height: 32px; padding: 0; border-radius: 8px; }
+  #admin input[type="range"] { max-width: 55%; padding: 0; border: 0; }
+
 </style>
 
 </head>
@@ -2261,10 +2275,89 @@ function dessinerAdmin(liste, source) {
   const actualiser = creerBouton('Actualiser', afficherAdmin);
   const code = creerBouton('Changer le code', () => { try { localStorage.removeItem('echo-admin'); } catch (e) {} demanderCode(); });
   const quitter = creerBouton('Quitter', () => profil ? afficherMenu() : afficherProfils());
+  const mondes = creerBouton('Éditer les mondes', editerMondes);
   const barre = el('div', undefined, 'barre-admin');
-  barre.append(actualiser, exporter, csv, copier, code, quitter);
+  barre.append(mondes, actualiser, exporter, csv, copier, code, quitter);
   const encadre = (titre, tableau) => { const s = el('section'); s.append(el('h2', titre)); const d = el('div', undefined, 'defile'); d.append(tableau); s.append(d); return s; };
   $('admin').replaceChildren(resume, barre, encadre('Classement des joueurs', t1), encadre('Les 30 mondes', t2));
+}
+
+// ---------- Éditeur de mondes (dans l'administration) ----------
+const DANGERS = ['algues', 'volcan', 'glace', 'courant', 'mines', 'tourbillon', 'eclair', 'meduses', 'chutes'];
+const EXTRAS = ['oursin', 'fonceur', 'fantome'];
+const DECORS = ['Corail', 'Algues', 'Volcan', 'Glace', 'Ruines', 'Cristal', 'Épave', 'Cheminées', 'Ville', 'Champignons'];
+const CHAMPS_MONDE = ['nom', 'danger', 'decor', 'extras', 'teinte', 'haut', 'bas', 'cotes', 'lobes', 'bosse', 'texte'];
+const ORIGINE = CHAPITRES.map(ch => JSON.parse(JSON.stringify(ch)));
+function appliquerMondes() {
+  let sauve = {};
+  try { sauve = JSON.parse(localStorage.getItem('echo-mondes')) || {}; } catch (e) {}
+  for (const [i, v] of Object.entries(sauve)) if (CHAPITRES[i]) Object.assign(CHAPITRES[i], v);
+}
+function enregistrerMondes() {
+  const sauve = {};
+  CHAPITRES.forEach((ch, i) => { if (JSON.stringify(ch) !== JSON.stringify(ORIGINE[i])) sauve[i] = ch; });
+  try { localStorage.setItem('echo-mondes', JSON.stringify(sauve)); } catch (e) {}
+  for (const k of Object.keys(vignetteMonde)) if (!isNaN(k)) delete vignetteMonde[k];
+}
+appliquerMondes();
+
+function editerMondes() {
+  const boite = $('admin');
+  const retour = creerBouton('Retour à l\'administration', afficherAdmin);
+  const liste = el('div', undefined, 'mondes-liste');
+  CHAPITRES.forEach((ch, i) => {
+    const b = creerBouton(`S${saisonDe(i) + 1}-${numeroDe(i) + 1} · ${ch.nom}`, () => editerMonde(i));
+    if (JSON.stringify(ch) !== JSON.stringify(ORIGINE[i])) b.textContent += ' *';
+    liste.append(b);
+  });
+  const sortie = creerBouton('Copier tous les mondes (JSON)', () => navigator.clipboard.writeText(JSON.stringify(CHAPITRES)).then(() => { sortie.textContent = 'Copié'; }).catch(() => { sortie.textContent = 'Copie refusée'; }));
+  const zone = el('textarea'); zone.placeholder = 'Colle ici des mondes (JSON) puis appuie sur Importer'; zone.rows = 3;
+  const importer = creerBouton('Importer', () => {
+    try { const lu = JSON.parse(zone.value); if (!Array.isArray(lu)) throw 0; lu.forEach((v, i) => { if (CHAPITRES[i]) Object.assign(CHAPITRES[i], v); }); enregistrerMondes(); editerMondes(); }
+    catch (e) { importer.textContent = 'JSON invalide'; }
+  });
+  const tout = creerBouton('Tout réinitialiser', () => {
+    if (tout.textContent !== 'Tout réinitialiser') { CHAPITRES.forEach((ch, i) => Object.assign(CHAPITRES[i], JSON.parse(JSON.stringify(ORIGINE[i])))); enregistrerMondes(); return editerMondes(); }
+    tout.textContent = 'Sûr ? Appuie encore';
+  });
+  const note = el('p', 'Touche un monde pour le modifier. * = modifié. Les changements sont enregistrés sur cet appareil.');
+  const bas = el('div', undefined, 'barre-admin'); bas.append(sortie, importer, tout);
+  boite.replaceChildren(retour, note, liste, zone, bas);
+}
+
+function editerMonde(i) {
+  const ch = CHAPITRES[i], boite = $('admin');
+  const champ = (nom, controle) => { const l = el('label'); l.append(el('span', nom), controle); return l; };
+  const texte = (v, max) => { const e = el('input'); e.value = v; e.maxLength = max; return e; };
+  const nom = texte(ch.nom, 40), phrase = el('textarea'); phrase.value = ch.texte; phrase.rows = 3;
+  const decor = el('select'); DECORS.forEach((d, k) => decor.append(new Option(d, k))); decor.value = ch.decor;
+  const curseur = (v, min, max) => { const e = el('input'); e.type = 'range'; e.min = min; e.max = max; e.value = v; return e; };
+  const teinte = curseur(ch.teinte, 0, 360), cotes = curseur(ch.cotes, 0, 9), lobes = curseur(ch.lobes, 0, 9), bosse = curseur(ch.bosse, 0, 8);
+  const haut = el('input'), bas = el('input'); haut.type = bas.type = 'color'; haut.value = ch.haut; bas.value = ch.bas;
+  const cases = (liste, choisis) => { const d = el('div', undefined, 'cases'); liste.forEach(n => { const l = el('label'); const c = el('input'); c.type = 'checkbox'; c.value = n; c.checked = choisis.includes(n); l.append(c, el('span', n)); d.append(l); }); return d; };
+  const dangers = cases(DANGERS, ch.danger), extras = cases(EXTRAS, ch.extras);
+  const lire = d => [...d.querySelectorAll('input:checked')].map(c => c.value);
+  const appliquer = () => {
+    Object.assign(ch, { nom: nom.value.trim() || ch.nom, texte: phrase.value, decor: Number(decor.value), teinte: Number(teinte.value), cotes: Number(cotes.value), lobes: Number(lobes.value), bosse: Number(bosse.value), haut: haut.value, bas: bas.value, danger: lire(dangers), extras: lire(extras) });
+    enregistrerMondes();
+  };
+  const info = el('p', '');
+  const sauver = creerBouton('Enregistrer', () => { appliquer(); info.textContent = 'Enregistré.'; });
+  const tester = creerBouton('Tester ce monde', () => {
+    appliquer();
+    if (!profil) { info.textContent = 'Choisis un profil (Quitter puis un joueur) pour tester.'; return; }
+    $('admin').hidden = true; presenterChapitre(i);
+  });
+  const remise = creerBouton('Valeurs d\'origine', () => { Object.assign(ch, JSON.parse(JSON.stringify(ORIGINE[i]))); enregistrerMondes(); editerMonde(i); });
+  const retour = creerBouton('Retour', editerMondes);
+  const aperçu = new Image(); aperçu.src = vignetteMonde(i); aperçu.className = 'apercu';
+  const maj = () => { const sv = { ...ch }; Object.assign(ch, { decor: Number(decor.value), teinte: Number(teinte.value), haut: haut.value, bas: bas.value }); delete vignetteMonde[i]; aperçu.src = vignetteMonde(i); Object.assign(ch, sv); delete vignetteMonde[i]; };
+  [decor, teinte, haut, bas].forEach(c => { c.oninput = maj; });
+  const act = el('div', undefined, 'barre-admin'); act.append(sauver, tester, remise, retour);
+  boite.replaceChildren(el('h2', `Saison ${saisonDe(i) + 1} · Monde ${numeroDe(i) + 1}`), aperçu,
+    champ('Nom', nom), champ('Texte d\'intro', phrase), champ('Décor', decor), champ('Couleur', teinte), champ('Fond haut', haut), champ('Fond bas', bas),
+    champ('Côtés des rochers (0 = ronds)', cotes), champ('Lobes', lobes), champ('Bosses', bosse),
+    el('h2', 'Pièges'), dangers, el('h2', 'Ennemis en plus'), extras, act, info);
 }
 
 // ---------- Accueil, boutique et quêtes ----------
